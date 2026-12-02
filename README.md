@@ -1,6 +1,6 @@
 # Spesa Veloce
 
-App Android in Flutter per tracciare le proprie spese durante l'anno. Funziona interamente in locale: nessun server, nessun account e nessun permesso di accesso a Internet nella build di release.
+App Flutter per Android e iPhone per tracciare le proprie spese durante l'anno. Funziona interamente in locale: nessun server e nessun account. Su Android la build di release non ha il permesso di accesso a Internet.
 
 ## Funzionalità
 
@@ -29,7 +29,7 @@ App Android in Flutter per tracciare le proprie spese durante l'anno. Funziona i
 
 ## Dati, esportazione e importazione
 
-I dati sono salvati in un database SQLite sul telefono e il backup automatico di Android è disattivato. Disinstallando l'app i dati vengono persi: conviene esportare periodicamente un backup.
+I dati sono salvati in un database SQLite sul telefono. Su Android il backup automatico è disattivato; su iPhone il backup iCloud del dispositivo, se attivo, potrebbe includerli. Disinstallando l'app i dati vengono persi: conviene esportare periodicamente un backup.
 
 | Formato | Contenuto | Importazione |
 |---------|-----------|--------------|
@@ -45,10 +45,14 @@ Data;Importo;Categoria;Descrizione;Metodo
 
 ## Requisiti
 
-- Android 7.0 (API 24) o successivo
-- Per compilare: Flutter 3.50 o successivo e Android SDK 36
+- Android 7.0 (API 24) o successivo, oppure iOS 15 o successivo
+- Per compilare: Flutter 3.50 o successivo
+  - Android: Android SDK 36
+  - iOS: macOS con Xcode, oppure GitHub Actions
 
 ## Compilazione
+
+### Android
 
 ```
 flutter pub get
@@ -58,6 +62,28 @@ flutter build apk --release
 L'APK viene creato in `build/app/outputs/flutter-apk/app-release.apk`.
 
 La build di release è firmata con la chiave di debug del PC su cui viene compilata: un aggiornamento compilato su un altro PC non si installa sopra la versione esistente. In quel caso occorre esportare un backup, reinstallare l'app e importarlo.
+
+### iOS
+
+Il workflow [Build iOS](.github/workflows/ios.yml) compila l'app su un runner macOS e si avvia a mano:
+
+1. Su GitHub aprire **Actions**, poi **Build iOS** e **Run workflow**.
+2. A esecuzione terminata scaricare `SpesaVeloce-ipa` dalla sezione Artifacts della pagina Summary.
+3. Estrarre lo zip, che contiene `SpesaVeloce.ipa`.
+
+Su un Mac lo stesso passaggio si esegue con `flutter build ios --release --no-codesign`.
+
+L'IPA non è firmato e va firmato prima dell'installazione.
+
+## Installazione su iPhone da Windows
+
+1. Installare iTunes e iCloud dal sito Apple (non dal Microsoft Store) e [Sideloadly](https://sideloadly.io).
+2. Collegare l'iPhone con il cavo, sbloccarlo e autorizzare il computer.
+3. In Sideloadly caricare `SpesaVeloce.ipa`, selezionare l'iPhone, inserire il proprio Apple ID e premere **Start**.
+4. Sull'iPhone autorizzare lo sviluppatore in **Impostazioni > Generali > VPN e gestione dispositivo**.
+5. Da iOS 16 attivare **Impostazioni > Privacy e sicurezza > Modalità sviluppatore** e riavviare.
+
+Con un Apple ID gratuito la firma dura 7 giorni. Alla scadenza occorre reinstallare l'app sopra quella esistente con lo stesso Apple ID, senza eliminarla: eliminandola si perdono i dati.
 
 ## Test
 
