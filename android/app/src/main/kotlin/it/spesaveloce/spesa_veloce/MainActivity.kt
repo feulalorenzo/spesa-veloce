@@ -1,4 +1,4 @@
-package com.example.spesa_veloce
+package it.spesaveloce.spesa_veloce
 
 import io.flutter.embedding.android.FlutterActivity
 
