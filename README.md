@@ -2,6 +2,16 @@
 
 App Flutter per Android e iPhone per tracciare le proprie spese durante l'anno. Funziona interamente in locale: nessun server e nessun account. Su Android la build di release non ha il permesso di accesso a Internet.
 
+## Download
+
+L'APK per Android si scarica dalla [pagina delle release](https://github.com/feulalorenzo/spesa-veloce/releases/latest), senza dover installare Flutter:
+
+1. Scaricare `SpesaVeloce-1.0.apk` sul telefono e aprirlo.
+2. Se Android lo blocca, consentire l'installazione da questa origine.
+3. Premere **Installa**.
+
+Per iPhone vedere [Installazione su iPhone da Windows](#installazione-su-iphone-da-windows).
+
 ## Funzionalità
 
 **Riepilogo**
@@ -52,6 +62,8 @@ Data;Importo;Categoria;Descrizione;Metodo
 
 ## Compilazione
 
+Non serve per usare l'app su Android: basta l'APK già pronto nella sezione [Download](#download).
+
 ### Android
 
 ```
@@ -61,7 +73,18 @@ flutter build apk --release
 
 L'APK viene creato in `build/app/outputs/flutter-apk/app-release.apk`.
 
-La build di release è firmata con la chiave di debug del PC su cui viene compilata: un aggiornamento compilato su un altro PC non si installa sopra la versione esistente. In quel caso occorre esportare un backup, reinstallare l'app e importarlo.
+La build locale è firmata con la chiave di debug del PC su cui viene compilata. Un APK firmato con una chiave diversa non si installa sopra la versione esistente: occorre esportare un backup, reinstallare l'app e importarlo.
+
+#### Pubblicare una versione
+
+Il workflow [Release Android](.github/workflows/android.yml) esegue i test, compila l'APK e lo allega a una release quando si pubblica un tag:
+
+```
+git tag v1.0
+git push origin v1.0
+```
+
+Per firmare tutte le release con la stessa chiave, salvare il keystore di debug codificato in base64 nel secret `DEBUG_KEYSTORE_BASE64` del repository. Senza il secret ogni build usa una chiave temporanea e non si installa sopra la precedente.
 
 ### iOS
 
