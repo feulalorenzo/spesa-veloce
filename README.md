@@ -10,7 +10,7 @@ L'APK per Android si scarica dalla [pagina delle release](https://github.com/feu
 2. Se Android lo blocca, consentire l'installazione da questa origine.
 3. Premere **Installa**.
 
-Per iPhone vedere [Installazione su iPhone da Windows](#installazione-su-iphone-da-windows).
+Per iPhone vedere [Installazione su iPhone](#installazione-su-iphone), da Windows o da Mac.
 
 ## Funzionalità
 
@@ -98,15 +98,41 @@ Su un Mac lo stesso passaggio si esegue con `flutter build ios --release --no-co
 
 L'IPA non è firmato e va firmato prima dell'installazione.
 
-## Installazione su iPhone da Windows
+## Installazione su iPhone
+
+L'IPA prodotto da GitHub Actions non è firmato. [Sideloadly](https://sideloadly.io) lo firma con un Apple ID e lo installa sull'iPhone collegato con il cavo. Funziona sia da Windows sia da Mac e non richiede Flutter né Xcode.
+
+Conviene usare l'Apple ID di chi userà l'iPhone: sarà la stessa persona a dover rinnovare la firma.
+
+### Da Windows
 
 1. Installare iTunes e iCloud dal sito Apple (non dal Microsoft Store) e [Sideloadly](https://sideloadly.io).
 2. Collegare l'iPhone con il cavo, sbloccarlo e autorizzare il computer.
 3. In Sideloadly caricare `SpesaVeloce.ipa`, selezionare l'iPhone, inserire il proprio Apple ID e premere **Start**.
-4. Sull'iPhone autorizzare lo sviluppatore in **Impostazioni > Generali > VPN e gestione dispositivo**.
-5. Da iOS 16 attivare **Impostazioni > Privacy e sicurezza > Modalità sviluppatore** e riavviare.
+4. Completare la [configurazione dell'iPhone](#configurazione-delliphone).
 
-Con un Apple ID gratuito la firma dura 7 giorni. Alla scadenza occorre reinstallare l'app sopra quella esistente con lo stesso Apple ID, senza eliminarla: eliminandola si perdono i dati.
+### Da Mac
+
+1. Scaricare e installare [Sideloadly](https://sideloadly.io) per macOS. Al primo avvio concedere i permessi richiesti.
+2. Collegare l'iPhone con il cavo, sbloccarlo e autorizzare il computer.
+3. Trascinare `SpesaVeloce.ipa` nella finestra di Sideloadly, selezionare l'iPhone, inserire il proprio Apple ID e premere **Start**. Con la verifica in due passaggi viene chiesto anche il codice ricevuto sull'iPhone.
+4. Al termine il log di Sideloadly deve finire con `Done`.
+5. Completare la [configurazione dell'iPhone](#configurazione-delliphone).
+
+### Configurazione dell'iPhone
+
+1. Aprire l'app: iOS mostra un avviso che richiede la Modalità sviluppatore.
+2. Attivare **Impostazioni > Privacy e sicurezza > Modalità sviluppatore**. La voce compare solo dopo aver installato la prima app firmata da uno sviluppatore: se prima non c'era, ora è in fondo all'elenco.
+3. L'iPhone si riavvia. Dopo il riavvio confermare con **Attiva** e inserire il codice di sblocco.
+4. In **Impostazioni > Generali > VPN e gestione dispositivo** selezionare l'Apple ID usato per firmare e premere **Autorizza**.
+
+Su iOS 15 la Modalità sviluppatore non esiste e basta il punto 4.
+
+### Rinnovo della firma
+
+Con un Apple ID gratuito la firma dura 7 giorni, poi l'app non si apre più. Per rinnovarla ripetere l'installazione con lo stesso Apple ID: l'app viene sostituita e i dati restano. Non eliminare l'app dall'iPhone, perché eliminandola si perdono i dati; per sicurezza esportare periodicamente un backup.
+
+Con un account Apple Developer a pagamento la firma dura un anno.
 
 ## Test
 
