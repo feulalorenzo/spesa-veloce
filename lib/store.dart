@@ -11,7 +11,10 @@ String newId() =>
     DateTime.now().microsecondsSinceEpoch.toRadixString(36) +
     Random.secure().nextInt(1 << 31).toRadixString(36);
 
-/// Stato dell'app: scrive prima su disco e poi aggiorna la memoria.
+const themeModes = ['system', 'light', 'dark'];
+const languages = ['system', 'en', 'it'];
+
+/// App state: writes to disk first, then updates memory.
 class Store extends ChangeNotifier {
   Store(this._storage, {DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
 
@@ -22,7 +25,7 @@ class Store extends ChangeNotifier {
 
   List<Category> categories = [];
 
-  /// Dalla più recente alla più vecchia.
+  /// Newest first.
   List<Expense> expenses = [];
   List<Recurring> recurring = [];
   Map<String, String> _settings = {};
@@ -31,8 +34,17 @@ class Store extends ChangeNotifier {
   Category category(String id) =>
       _byId[id] ?? _byId[otherCategoryId] ?? defaultCategories.last;
 
-  int? get monthlyBudget => int.tryParse(_settings['monthlyBudget'] ?? '');
-  String get themeMode => _settings['themeMode'] ?? 'system';
+  // Settings can come from an imported file: invalid values fall back to the
+  // default instead of breaking the app.
+  int? get monthlyBudget {
+    final v = int.tryParse(_settings['monthlyBudget'] ?? '');
+    return v != null && v > 0 ? v : null;
+  }
+
+  String get themeMode =>
+      themeModes.contains(_settings['themeMode']) ? _settings['themeMode']! : 'system';
+  String get language =>
+      languages.contains(_settings['language']) ? _settings['language']! : 'system';
   DateTime? get lastBackup => DateTime.tryParse(_settings['lastBackup'] ?? '');
 
   Future<void> load() async {
@@ -79,7 +91,7 @@ class Store extends ChangeNotifier {
     await _reload();
   }
 
-  /// Le spese e le ricorrenze collegate passano ad "Altro".
+  /// Linked expenses and recurring expenses move to "Other".
   Future<void> deleteCategory(String id) async {
     if (id == otherCategoryId) return;
     await _storage.write(
@@ -100,7 +112,7 @@ class Store extends ChangeNotifier {
     final old = recurring.where((x) => x.id == r.id).firstOrNull;
     var n = r;
     if (old != null && (old.start != r.start || old.frequency != r.frequency)) {
-      // Cambio di calendario: riparte dalle scadenze future, niente doppioni.
+      // New schedule: restart from future due dates, no duplicates.
       n = r
           .copyWith(generated: 0)
           .skipBefore(DateTime(today.year, today.month, today.day + 1));
@@ -119,7 +131,7 @@ class Store extends ChangeNotifier {
 
   Future<void>? _generating;
 
-  /// Registra le spese ricorrenti scadute fino a oggi.
+  /// Records the recurring expenses that are due up to today.
   Future<void> generateRecurring() =>
       _generating ??= _generate().whenComplete(() => _generating = null);
 
@@ -130,7 +142,7 @@ class Store extends ChangeNotifier {
       var n = r.generated;
       while (!r.occurrence(n).isAfter(today)) {
         newExpenses.add(Expense(
-          // Id deterministico: la stessa scadenza non può duplicarsi.
+          // Deterministic id: the same due date can never be recorded twice.
           id: '${r.id}-${isoDay(r.occurrence(n))}',
           amountCents: r.amountCents,
           categoryId: r.categoryId,
@@ -159,7 +171,7 @@ class Store extends ChangeNotifier {
         expenses: expenses,
         recurring: recurring,
         settings: {
-          for (final k in ['monthlyBudget', 'themeMode'])
+          for (final k in ['monthlyBudget', 'themeMode', 'language'])
             if (_settings[k] != null) k: _settings[k]!,
         },
       );
@@ -176,14 +188,20 @@ class Store extends ChangeNotifier {
     await load();
   }
 
-  /// Aggiunge solo ciò che manca. Restituisce quante spese sono state aggiunte.
+  /// Maps every known category name, in either language, to its id.
+  Map<String, String> _idsByName() => {
+        for (final c in categories)
+          for (final a in c.aliases) a: c.id,
+      };
+
+  /// Adds only what is missing. Returns how many expenses were added.
   Future<int> mergeWith(Backup b) async {
-    final byName = {for (final c in categories) c.name.toLowerCase(): c.id};
+    final byName = _idsByName();
     final remap = <String, String>{};
     final newCats = <Category>[];
     for (final c in b.categories) {
       if (_byId.containsKey(c.id)) continue;
-      final same = byName[c.name.toLowerCase()];
+      final same = c.aliases.map((a) => byName[a]).nonNulls.firstOrNull;
       if (same != null) {
         remap[c.id] = same;
       } else {
@@ -209,10 +227,10 @@ class Store extends ChangeNotifier {
     return add.length;
   }
 
-  /// Importa righe CSV. Le righe già presenti non vengono duplicate, ma due
-  /// spese davvero identiche nel file restano due.
+  /// Imports CSV rows. Rows already present are not duplicated, but two truly
+  /// identical expenses in the file stay two.
   Future<int> importCsv(List<CsvRow> rows) async {
-    final byName = {for (final c in categories) c.name.toLowerCase(): c.id};
+    final byName = _idsByName();
     final newCats = <Category>[];
     String key(DateTime d, int cents, String cat, String desc) =>
         '${isoDay(d)}|$cents|$cat|${desc.trim().toLowerCase()}';
@@ -252,8 +270,13 @@ class Store extends ChangeNotifier {
     return add.length;
   }
 
-  Future<void> wipe() => replaceWith(const Backup(
-      categories: defaultCategories, expenses: [], recurring: [], settings: {}));
+  /// Keeps only the appearance and language settings.
+  Future<void> wipe() => replaceWith(Backup(
+        categories: defaultCategories,
+        expenses: const [],
+        recurring: const [],
+        settings: {'themeMode': themeMode, 'language': language},
+      ));
 }
 
 class StoreScope extends InheritedNotifier<Store> {
@@ -263,7 +286,7 @@ class StoreScope extends InheritedNotifier<Store> {
   static Store of(BuildContext c) =>
       c.dependOnInheritedWidgetOfExactType<StoreScope>()!.notifier!;
 
-  /// Senza iscriversi agli aggiornamenti.
+  /// Without subscribing to updates.
   static Store read(BuildContext c) =>
       c.getInheritedWidgetOfExactType<StoreScope>()!.notifier!;
 }

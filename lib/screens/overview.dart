@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 
 import '../format.dart';
+import '../l10n.dart';
 import '../stats.dart';
 import '../store.dart';
 import '../theme.dart';
@@ -22,6 +23,7 @@ class _OverviewScreenState extends State<OverviewScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = S.of(context);
     final store = StoreScope.of(context);
     final today = store.today;
     final month = DateTime(today.year, today.month + _offset);
@@ -30,7 +32,7 @@ class _OverviewScreenState extends State<OverviewScreen> {
     final spent = total(es);
     final days = daysInMonth(month.year, month.month);
     final isCurrent = _offset == 0;
-    // Nel mese in corso si confronta lo stesso numero di giorni.
+    // In the current month, compare the same number of days.
     final untilDay = isCurrent ? today.day : days;
     final prevDays = daysInMonth(prev.year, prev.month);
     final prevEs = inMonth(store.expenses, prev)
@@ -54,7 +56,7 @@ class _OverviewScreenState extends State<OverviewScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('Speso nel mese', style: t.bodyMedium?.copyWith(color: v.ink2)),
+                Text(s.spentThisMonth, style: t.bodyMedium?.copyWith(color: v.ink2)),
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
@@ -66,8 +68,8 @@ class _OverviewScreenState extends State<OverviewScreen> {
                   now: spent - (isCurrent ? future : 0),
                   before: total(prevEs),
                   versus: isCurrent
-                      ? 'ai primi ${min(today.day, prevDays)} giorni di ${monthName(prev.month).toLowerCase()}'
-                      : 'a ${monthName(prev.month).toLowerCase()}',
+                      ? s.vsFirstDays(min(today.day, prevDays), prev.month)
+                      : s.vsMonth(prev.month),
                 ),
                 if (budget != null) ...[
                   const SizedBox(height: 16),
@@ -77,35 +79,30 @@ class _OverviewScreenState extends State<OverviewScreen> {
             ),
           ),
           if (es.isEmpty)
-            const EmptyState(
-              icon: Icons.savings_outlined,
-              text: 'Nessuna spesa in questo mese.\nTocca "Spesa" per aggiungerne una.',
-            )
+            EmptyState(icon: Icons.savings_outlined, text: s.noExpensesMonth)
           else ...[
             TileRow([
               StatTile(
-                label: 'Media al giorno',
+                label: s.dailyAverage,
                 value: euro(((spent - (isCurrent ? future : 0)) / untilDay).round()),
-                note: '${es.length} ${es.length == 1 ? 'spesa' : 'spese'}',
+                note: s.expenseCount(es.length),
               ),
-              // Nei primi giorni la stima oscilla troppo per essere utile.
+              // In the first days of the month the estimate swings too much to help.
               if (isCurrent && today.day >= 5)
                 StatTile(
-                  label: 'Previsione fine mese',
+                  label: s.monthForecast,
                   value: euro(monthForecast(store.expenses, store.recurring, today)),
-                  note: budget == null
-                      ? null
-                      : 'Budget ${euroShort(budget)}',
+                  note: budget == null ? null : s.budgetNote(budget),
                 )
               else
                 StatTile(
-                  label: 'Spesa più alta',
+                  label: s.highestExpense,
                   value: euro(es.map((e) => e.amountCents).reduce(max)),
                 ),
             ]),
             Section(
-              title: 'Andamento del mese',
-              subtitle: 'Totale progressivo giorno per giorno',
+              title: s.monthTrend,
+              subtitle: s.runningTotalByDay,
               child: CompareLines(
                 current: cumulativeMonth(store.expenses, month, untilDay),
                 previous: cumulativeMonth(store.expenses, prev, prevDays),
@@ -117,11 +114,11 @@ class _OverviewScreenState extends State<OverviewScreen> {
               ),
             ),
             Section(
-              title: 'Per categoria',
+              title: s.byCategory,
               child: RankedBars([
                 for (final x in totalsBy(es, (e) => store.category(e.categoryId).id))
                   BarItem(
-                    store.category(x.key).name,
+                    s.categoryName(store.category(x.key)),
                     x.value,
                     leading: CategoryAvatar(store.category(x.key), size: 36),
                     budget: store.category(x.key).budgetCents,
@@ -130,8 +127,8 @@ class _OverviewScreenState extends State<OverviewScreen> {
               ]),
             ),
             Section(
-              title: 'Ultime spese',
-              trailing: TextButton(onPressed: widget.onSeeAll, child: const Text('Vedi tutte')),
+              title: s.latestExpenses,
+              trailing: TextButton(onPressed: widget.onSeeAll, child: Text(s.seeAll)),
               child: Column(children: [
                 for (final e in es.take(5)) ExpenseTile(e, showDate: true, padding: 0),
               ]),

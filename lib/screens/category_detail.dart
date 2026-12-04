@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../format.dart';
+import '../l10n.dart';
 import '../stats.dart';
 import '../store.dart';
 import '../widgets.dart';
@@ -9,7 +10,7 @@ void openCategoryDetail(BuildContext context, String id, int year) =>
     Navigator.push(context,
         MaterialPageRoute<void>(builder: (_) => CategoryDetail(id: id, year: year)));
 
-/// Andamento di una singola categoria in un anno.
+/// How a single category went over one year.
 class CategoryDetail extends StatefulWidget {
   const CategoryDetail({super.key, required this.id, required this.year});
   final String id;
@@ -24,6 +25,7 @@ class _CategoryDetailState extends State<CategoryDetail> {
 
   @override
   Widget build(BuildContext context) {
+    final s = S.of(context);
     final store = StoreScope.of(context);
     final c = store.category(widget.id);
     final all = store.expenses.where((e) => store.category(e.categoryId).id == c.id);
@@ -31,7 +33,7 @@ class _CategoryDetailState extends State<CategoryDetail> {
     final months = monthlyTotals(all, _year);
     final avg = monthlyAverage(months, _year, store.today);
     return Scaffold(
-      appBar: AppBar(title: Text(c.name)),
+      appBar: AppBar(title: Text(s.categoryName(c))),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
         children: [
@@ -42,15 +44,15 @@ class _CategoryDetailState extends State<CategoryDetail> {
           ),
           const SizedBox(height: 8),
           TileRow([
-            StatTile(label: 'Totale $_year', value: euro(total(es))),
-            StatTile(label: 'Media al mese', value: euro(avg)),
+            StatTile(label: s.totalIn(_year), value: euro(total(es))),
+            StatTile(label: s.monthlyAverage, value: euro(avg)),
           ]),
           if (es.isEmpty)
-            const EmptyState(icon: Icons.inbox_outlined, text: 'Nessuna spesa in questo anno.')
+            EmptyState(icon: Icons.inbox_outlined, text: s.noExpensesYear)
           else ...[
             Section(
-              title: 'Mese per mese',
-              subtitle: 'La linea indica la media',
+              title: s.monthByMonthShort,
+              subtitle: s.lineIsAverage,
               child: Columns(
                 values: months,
                 average: avg,

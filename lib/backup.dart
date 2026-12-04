@@ -1,7 +1,19 @@
 import 'dart:convert';
 
 import 'format.dart';
+import 'legacy.dart';
 import 'models.dart';
+
+/// Why an import was refused. The screen turns it into a translated message.
+enum ImportError { notBackup, newerVersion, corrupt, empty, missingColumns, unreadable }
+
+class ImportException implements Exception {
+  const ImportException(this.error);
+  final ImportError error;
+
+  @override
+  String toString() => 'ImportException(${error.name})';
+}
 
 class Backup {
   const Backup({
@@ -16,43 +28,49 @@ class Backup {
   final List<Recurring> recurring;
   final Map<String, String> settings;
 
+  /// 1: version 1.0, Italian identifiers. 2: English identifiers.
+  static const formatVersion = 2;
+
   String toJson() => const JsonEncoder.withIndent(' ').convert({
         'app': 'spesa_veloce',
-        'version': 1,
+        'version': formatVersion,
         'categories': [for (final c in categories) c.toMap()],
         'expenses': [for (final e in expenses) e.toMap()],
         'recurring': [for (final r in recurring) r.toMap()],
         'settings': settings,
       });
 
-  /// Valida tutto prima di restituire: un file rotto non tocca i dati.
+  /// Validates everything before returning: a broken file never touches the data.
   factory Backup.fromJson(String source) {
     try {
       final m = jsonDecode(source) as Map<String, dynamic>;
-      if (m['app'] != 'spesa_veloce') {
-        throw const FormatException('Il file non è un backup di Spesa Veloce.');
-      }
-      if ((m['version'] as int) > 1) {
-        throw const FormatException(
-            "Backup creato da una versione più recente dell'app.");
-      }
-      List<T> list<T>(String k, T Function(Map<String, Object?>) f) => [
+      if (m['app'] != 'spesa_veloce') throw const ImportException(ImportError.notBackup);
+      final version = m['version'] as int;
+      if (version > formatVersion) throw const ImportException(ImportError.newerVersion);
+      final legacy = version < 2;
+      List<T> list<T>(String k, T Function(Map<String, Object?>) f,
+              Map<String, Object?> Function(Map<String, Object?>) migrate) =>
+          [
             for (final x in (m[k] as List? ?? const []))
-              f((x as Map).cast<String, Object?>()),
+              f(legacy
+                  ? migrate((x as Map).cast<String, Object?>())
+                  : (x as Map).cast<String, Object?>()),
           ];
       return Backup(
-        categories: list('categories', Category.fromMap),
-        expenses: list('expenses', Expense.fromMap),
-        recurring: list('recurring', Recurring.fromMap),
+        categories: list('categories', Category.fromMap, migrateCategory),
+        expenses: list('expenses', Expense.fromMap, migrateExpense),
+        recurring: list('recurring', Recurring.fromMap, migrateRecurring),
         settings: {
           for (final e in ((m['settings'] as Map?) ?? const {}).entries)
             e.key as String: e.value as String,
         },
       );
-    } on FormatException {
+    } on ImportException {
       rethrow;
+    } on FormatException {
+      throw const ImportException(ImportError.corrupt);
     } on Error {
-      throw const FormatException('Il backup è danneggiato o incompleto.');
+      throw const ImportException(ImportError.corrupt);
     }
   }
 }
@@ -70,44 +88,52 @@ class CsvResult {
   const CsvResult(this.rows, this.badLines);
   final List<CsvRow> rows;
 
-  /// Numeri di riga scartati.
+  /// Line numbers that were skipped.
   final List<int> badLines;
 }
 
-/// CSV con ; e virgola decimale: si apre direttamente in Excel italiano.
-String expensesToCsv(Iterable<Expense> expenses, String Function(String id) categoryName) {
-  String q(String s) =>
-      RegExp('[;"\r\n]').hasMatch(s) ? '"${s.replaceAll('"', '""')}"' : s;
-  final b = StringBuffer('﻿Data;Importo;Categoria;Descrizione;Metodo\r\n');
+/// Column headers and labels of the exported CSV, in the app language.
+class CsvLabels {
+  const CsvLabels(this.headers, this.categoryName, this.methodName);
+  final List<String> headers;
+  final String Function(String categoryId) categoryName;
+  final String Function(PaymentMethod) methodName;
+}
+
+/// Uses ; as separator when the decimal separator is a comma, so the file
+/// opens directly in a spreadsheet set to the same language.
+String expensesToCsv(Iterable<Expense> expenses, CsvLabels labels) {
+  final sep = decimalSeparator == ',' ? ';' : ',';
+  String q(String s) => RegExp('[;,"\r\n]').hasMatch(s) ? '"${s.replaceAll('"', '""')}"' : s;
+  final b = StringBuffer('﻿${labels.headers.join(sep)}\r\n');
   for (final e in expenses) {
     b.write([
       isoDay(e.date),
-      amountInput(e.amountCents),
-      q(categoryName(e.categoryId)),
+      q(amountInput(e.amountCents)),
+      q(labels.categoryName(e.categoryId)),
       q(e.description),
-      q(e.method.label),
-    ].join(';'));
+      q(labels.methodName(e.method)),
+    ].join(sep));
     b.write('\r\n');
   }
   return b.toString();
 }
 
+/// Reads column names in English or Italian.
 CsvResult parseCsv(String source) {
   final text = source.startsWith('﻿') ? source.substring(1) : source;
   final firstLine = text.split('\n').first;
   final sep = [';', '\t', ','].firstWhere(firstLine.contains, orElse: () => ';');
   final table = _cells(text, sep);
-  if (table.isEmpty) throw const FormatException('Il file è vuoto.');
+  if (table.isEmpty) throw const ImportException(ImportError.empty);
   final head = [for (final c in table.first) c.trim().toLowerCase()];
   int col(List<String> names) => head.indexWhere(names.contains);
-  final iDate = col(['data', 'date']);
-  final iAmount = col(['importo', 'amount', 'spesa']);
-  if (iDate < 0 || iAmount < 0) {
-    throw const FormatException('Servono almeno le colonne "Data" e "Importo".');
-  }
-  final iCat = col(['categoria', 'category']);
-  final iDesc = col(['descrizione', 'description', 'note']);
-  final iMethod = col(['metodo', 'method']);
+  final iDate = col(['date', 'data']);
+  final iAmount = col(['amount', 'importo', 'spesa']);
+  if (iDate < 0 || iAmount < 0) throw const ImportException(ImportError.missingColumns);
+  final iCat = col(['category', 'categoria']);
+  final iDesc = col(['description', 'descrizione', 'note', 'notes']);
+  final iMethod = col(['method', 'metodo']);
   final rows = <CsvRow>[];
   final bad = <int>[];
   for (var i = 1; i < table.length; i++) {
@@ -118,8 +144,7 @@ CsvResult parseCsv(String source) {
     try {
       final date = parseAnyDay(at(iDate));
       if (amount == null) throw const FormatException();
-      rows.add(CsvRow(
-          date, amount, at(iCat), at(iDesc), PaymentMethod.parse(at(iMethod))));
+      rows.add(CsvRow(date, amount, at(iCat), at(iDesc), PaymentMethod.parse(at(iMethod))));
     } on FormatException {
       bad.add(i + 1);
     }

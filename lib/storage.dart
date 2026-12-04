@@ -1,6 +1,7 @@
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import 'legacy.dart';
 import 'models.dart';
 
 class AppData {
@@ -17,17 +18,24 @@ class AppData {
   final Map<String, String> settings;
 }
 
-/// Database SQLite locale.
+/// Local SQLite database.
 class Storage {
   Storage._(this._db);
   final Database _db;
+
+  /// 1: version 1.0, Italian identifiers. 2: English identifiers.
+  static const schemaVersion = 2;
 
   static Future<Storage> open({DatabaseFactory? factory, String? path}) async {
     final f = factory ?? databaseFactory;
     final file = path ?? p.join(await f.getDatabasesPath(), 'spesa_veloce.db');
     final db = await f.openDatabase(
       file,
-      options: OpenDatabaseOptions(version: 1, onCreate: _create),
+      options: OpenDatabaseOptions(
+        version: schemaVersion,
+        onCreate: _create,
+        onUpgrade: _upgrade,
+      ),
     );
     return Storage._(db);
   }
@@ -49,6 +57,24 @@ class Storage {
     }
   }
 
+  /// Runs inside the upgrade transaction: a failure leaves the 1.0 data as it was.
+  static Future<void> _upgrade(Database db, int from, int to) async {
+    if (from < 2) {
+      Future<void> rewrite(
+          String table, Map<String, Object?> Function(Map<String, Object?>) f) async {
+        final rows = await db.query(table);
+        await db.delete(table);
+        for (final r in rows) {
+          await db.insert(table, f(r));
+        }
+      }
+
+      await rewrite('categories', migrateCategory);
+      await rewrite('expenses', migrateExpense);
+      await rewrite('recurring', migrateRecurring);
+    }
+  }
+
   Future<AppData> load() async => AppData(
         categories: [
           for (final m in await _db.query('categories', orderBy: 'position'))
@@ -62,7 +88,7 @@ class Storage {
         },
       );
 
-  /// Scrive tutto in una sola transazione: o passa tutto, o niente.
+  /// Writes everything in a single transaction: all of it, or nothing.
   Future<void> write({
     Iterable<Category> categories = const [],
     Iterable<Expense> expenses = const [],

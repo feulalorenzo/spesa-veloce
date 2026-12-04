@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'models.dart';
 
-/// Colori dei grafici: un solo accento, grigio per il confronto.
+/// Chart colors: a single accent, gray for comparisons.
 class Viz {
   const Viz._(this.dark);
   final bool dark;

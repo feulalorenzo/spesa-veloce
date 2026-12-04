@@ -1,6 +1,6 @@
 name: Build iOS
 
-# Avvio manuale dalla scheda Actions.
+# Started by hand from the Actions tab.
 on: workflow_dispatch
 
 permissions:
@@ -13,7 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Installa Flutter
+      - name: Install Flutter
         run: |
           git clone --depth 1 --branch 3.50.1 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
@@ -22,8 +22,8 @@ jobs:
 
       - run: flutter build ios --release --no-codesign
 
-      # IPA non firmato: va firmato prima di installarlo.
-      - name: Crea IPA
+      # Unsigned IPA: it must be signed before installing it.
+      - name: Create IPA
         run: |
           mkdir -p Payload
           cp -R build/ios/iphoneos/Runner.app Payload/

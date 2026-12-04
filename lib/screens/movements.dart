@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../format.dart';
+import '../l10n.dart';
 import '../models.dart';
 import '../stats.dart';
 import '../store.dart';
@@ -55,6 +56,7 @@ class _MovementsScreenState extends State<MovementsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = S.of(context);
     final store = StoreScope.of(context);
     final today = store.today;
     final q = _search.text.trim().toLowerCase();
@@ -66,11 +68,11 @@ class _MovementsScreenState extends State<MovementsScreen> {
       }
       return q.isEmpty ||
           e.description.toLowerCase().contains(q) ||
-          store.category(e.categoryId).name.toLowerCase().contains(q) ||
+          s.categoryName(store.category(e.categoryId)).toLowerCase().contains(q) ||
           amountInput(e.amountCents).contains(q);
     }).toList();
 
-    // Intestazioni di giornata e spese in un'unica lista pigra.
+    // Day headings and expenses in a single lazy list.
     final rows = <Object>[];
     final dayTotals = <DateTime, int>{};
     for (final e in list) {
@@ -89,13 +91,13 @@ class _MovementsScreenState extends State<MovementsScreen> {
             controller: _search,
             onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
-              hintText: 'Cerca descrizione, categoria o importo',
+              hintText: s.searchHint,
               prefixIcon: const Icon(Icons.search),
               isDense: true,
               suffixIcon: q.isEmpty
                   ? null
                   : IconButton(
-                      tooltip: 'Cancella',
+                      tooltip: s.clear,
                       icon: const Icon(Icons.close),
                       onPressed: () => setState(_search.clear),
                     ),
@@ -107,7 +109,7 @@ class _MovementsScreenState extends State<MovementsScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Row(children: [
             _filter(
-              _range == null ? 'Periodo' : '${dayShort(_range!.start)} – ${dayShort(_range!.end)}',
+              _range == null ? s.period : '${dayShort(_range!.start)} – ${dayShort(_range!.end)}',
               _range != null,
               () async {
                 final r = await showDateRangePicker(
@@ -121,21 +123,21 @@ class _MovementsScreenState extends State<MovementsScreen> {
               () => setState(() => _range = null),
             ),
             _filter(
-              _category == null ? 'Categoria' : store.category(_category!).name,
+              _category == null ? s.category : s.categoryName(store.category(_category!)),
               _category != null,
               () async {
                 final c = await _choose(
-                    'Categoria', [for (final c in store.categories) (c.id, c.name)]);
+                    s.category, [for (final c in store.categories) (c.id, s.categoryName(c))]);
                 if (c != null && mounted) setState(() => _category = c);
               },
               () => setState(() => _category = null),
             ),
             _filter(
-              _method?.label ?? 'Metodo',
+              _method == null ? s.methodLabel : s.method(_method!),
               _method != null,
               () async {
                 final m = await _choose(
-                    'Metodo', [for (final m in PaymentMethod.values) (m, m.label)]);
+                    s.methodLabel, [for (final m in PaymentMethod.values) (m, s.method(m))]);
                 if (m != null && mounted) setState(() => _method = m);
               },
               () => setState(() => _method = null),
@@ -146,17 +148,16 @@ class _MovementsScreenState extends State<MovementsScreen> {
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
           child: Row(children: [
             Expanded(
-              child: Text('${list.length} ${list.length == 1 ? 'spesa' : 'spese'}',
+              child: Text(s.expenseCount(list.length),
                   style: TextStyle(color: v.ink2)),
             ),
-            Text('Totale ${euro(total(list))}', style: t.titleSmall),
+            Text(s.total(total(list)), style: t.titleSmall),
           ]),
         ),
         Expanded(
           child: rows.isEmpty
-              ? const SingleChildScrollView(
-                  child: EmptyState(
-                      icon: Icons.receipt_long_outlined, text: 'Nessuna spesa trovata.'))
+              ? SingleChildScrollView(
+                  child: EmptyState(icon: Icons.receipt_long_outlined, text: s.noExpensesFound))
               : ListView.builder(
                   padding: const EdgeInsets.only(bottom: 96),
                   itemCount: rows.length,
@@ -167,7 +168,7 @@ class _MovementsScreenState extends State<MovementsScreen> {
                         padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
                         child: Row(children: [
                           Expanded(
-                              child: Text(dayHeader(r, today),
+                              child: Text(dayHeader(r, today, s.today, s.yesterday),
                                   style: t.labelLarge?.copyWith(color: v.ink2))),
                           Text(euro(dayTotals[r]!),
                               style: t.labelLarge?.copyWith(color: v.ink2)),
@@ -184,7 +185,7 @@ class _MovementsScreenState extends State<MovementsScreen> {
                         padding: const EdgeInsets.only(right: 24),
                         child: const Icon(Icons.delete_outline, color: Colors.white),
                       ),
-                      // Elimina prima di sparire: la lista si aggiorna dal dato.
+                      // Delete before it disappears: the list follows the data.
                       confirmDismiss: (_) async {
                         await deleteWithUndo(context, e);
                         return false;

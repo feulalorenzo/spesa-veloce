@@ -1,68 +1,73 @@
 # Spesa Veloce
 
-App Flutter per Android e iPhone per tracciare le proprie spese durante l'anno. Funziona interamente in locale: nessun server e nessun account. Su Android la build di release non ha il permesso di accesso a Internet.
+A Flutter app for Android and iPhone to track your expenses through the year. It works entirely offline: no server and no account. On Android the release build does not have the permission to access the Internet.
+
+The app is available in English and Italian. By default it follows the phone language (Italian on an Italian phone, English otherwise); the language can also be chosen in **Manage > Language**.
 
 ## Download
 
-L'APK per Android si scarica dalla [pagina delle release](https://github.com/feulalorenzo/spesa-veloce/releases/latest), senza dover installare Flutter:
+The Android APK is on the [releases page](https://github.com/feulalorenzo/spesa-veloce/releases/latest), with no need to install Flutter:
 
-1. Scaricare `SpesaVeloce-1.0.apk` sul telefono e aprirlo.
-2. Se Android lo blocca, consentire l'installazione da questa origine.
-3. Premere **Installa**.
+1. Download `SpesaVeloce-1.1.apk` on the phone and open it.
+2. If Android blocks it, allow installing from this source.
+3. Tap **Install**.
 
-Per iPhone vedere [Installazione su iPhone](#installazione-su-iphone), da Windows o da Mac.
+For iPhone see [Installing on iPhone](#installing-on-iphone), from Windows or Mac.
 
-## Funzionalità
+## Features
 
-**Riepilogo**
-- Totale del mese e confronto con il mese precedente
-- Avanzamento del budget mensile
-- Media giornaliera e previsione di fine mese (dal giorno 5)
-- Grafico progressivo del mese e spesa per categoria
+**Overview**
+- Total of the month and comparison with the previous month
+- Monthly budget progress
+- Daily average and month-end forecast (from the 5th)
+- Running total chart of the month and spending by category
 
-**Movimenti**
-- Elenco delle spese raggruppate per giorno
-- Ricerca e filtri per periodo, categoria e metodo di pagamento
-- Eliminazione con swipe e possibilità di annullare
+**Expenses**
+- Expenses grouped by day
+- Search and filters by period, category and payment method
+- Swipe to delete, with undo
 
-**Statistiche**
-- Spesa mese per mese con media
-- Confronto progressivo con l'anno precedente
-- Categorie con dettaglio dell'andamento
-- Giorni della settimana, metodi di pagamento, spese più alte e tabella mensile
+**Statistics**
+- Spending month by month, with the average
+- Running comparison with the previous year
+- Categories, each with its own trend
+- Days of the week, payment methods, highest expenses and a monthly table
 
-**Gestione**
-- Budget mensile complessivo e per categoria
-- Categorie personalizzabili (nome, icona, colore)
-- Spese ricorrenti settimanali, mensili o annuali, registrate alla scadenza
-- Tema chiaro, scuro o di sistema
+**Manage**
+- Overall and per-category monthly budget
+- Custom categories (name, icon, color)
+- Weekly, monthly or yearly recurring expenses, recorded when due
+- Light, dark or system theme
+- English, Italian or system language
 
-## Dati, esportazione e importazione
+## Data, export and import
 
-I dati sono salvati in un database SQLite sul telefono. Su Android il backup automatico è disattivato; su iPhone il backup iCloud del dispositivo, se attivo, potrebbe includerli. Disinstallando l'app i dati vengono persi: conviene esportare periodicamente un backup.
+Data is stored in a SQLite database on the phone. On Android automatic backup is turned off; on iPhone the device iCloud backup, if enabled, may include it. Uninstalling the app deletes the data: export a backup now and then.
 
-| Formato | Contenuto | Importazione |
-|---------|-----------|--------------|
-| JSON | Backup completo: spese, categorie, ricorrenze, budget e tema | Unione ai dati presenti o sostituzione |
-| CSV | Solo le spese | Aggiunge le spese mancanti, senza duplicati |
+| Format | Content | Import |
+|--------|---------|--------|
+| JSON | Full backup: expenses, categories, recurring expenses, budgets, theme and language | Merge with the current data, or replace it |
+| CSV | Expenses only | Adds the missing expenses, without duplicates |
 
-Il CSV esportato usa il punto e virgola come separatore e la virgola per i decimali. In importazione sono obbligatorie le colonne `Data` e `Importo`; `Categoria`, `Descrizione` e `Metodo` sono facoltative. Sono accettati i separatori `;`, `,` e tabulazione, e le date nei formati `2026-03-05` e `05/03/2026`.
+The exported CSV follows the app language. In English it uses a comma as separator and a dot for decimals; in Italian a semicolon and a comma, so it opens directly in a spreadsheet set to the same language. When importing, the `Date` and `Amount` columns are required; `Category`, `Description` and `Method` are optional. Column names, built-in categories and payment methods are recognized in both languages. The separators `;`, `,` and tab are accepted, and dates in the `2026-03-05` and `05/03/2026` (day first) formats.
 
 ```csv
-Data;Importo;Categoria;Descrizione;Metodo
-2026-03-05;12,50;Alimentari;Supermercato;Carta
+Date,Amount,Category,Description,Method
+2026-03-05,12.50,Groceries,Supermarket,Card
 ```
 
-## Requisiti
+Backups made with version 1.0 can still be imported, and installing 1.1 over 1.0 keeps the data.
 
-- Android 7.0 (API 24) o successivo, oppure iOS 15 o successivo
-- Per compilare: Flutter 3.50 o successivo
+## Requirements
+
+- Android 7.0 (API 24) or later, or iOS 15 or later
+- To build: Flutter 3.50 or later
   - Android: Android SDK 36
-  - iOS: macOS con Xcode, oppure GitHub Actions
+  - iOS: macOS with Xcode, or GitHub Actions
 
-## Compilazione
+## Building
 
-Non serve per usare l'app su Android: basta l'APK già pronto nella sezione [Download](#download).
+Not needed to use the app on Android: the ready-made APK is in [Download](#download).
 
 ### Android
 
@@ -71,97 +76,99 @@ flutter pub get
 flutter build apk --release
 ```
 
-L'APK viene creato in `build/app/outputs/flutter-apk/app-release.apk`.
+The APK is created in `build/app/outputs/flutter-apk/app-release.apk`.
 
-La build locale è firmata con la chiave di debug del PC su cui viene compilata. Un APK firmato con una chiave diversa non si installa sopra la versione esistente: occorre esportare un backup, reinstallare l'app e importarlo.
+A local build is signed with the debug key of the computer that builds it. An APK signed with a different key does not install over the existing app: export a backup, reinstall the app and import the backup.
 
-#### Pubblicare una versione
+#### Publishing a version
 
-Il workflow [Release Android](.github/workflows/android.yml) esegue i test, compila l'APK e lo allega a una release quando si pubblica un tag:
+The [Release Android](.github/workflows/android.yml) workflow runs the tests, builds the APK and attaches it to a release when a tag is pushed:
 
 ```
-git tag v1.0
-git push origin v1.0
+git tag v1.1
+git push origin v1.1
 ```
 
-Per firmare tutte le release con la stessa chiave, salvare il keystore di debug codificato in base64 nel secret `DEBUG_KEYSTORE_BASE64` del repository. Senza il secret ogni build usa una chiave temporanea e non si installa sopra la precedente.
+To sign every release with the same key, store the debug keystore, base64-encoded, in the repository secret `DEBUG_KEYSTORE_BASE64`. Without the secret each build uses a temporary key and does not install over the previous one.
 
 ### iOS
 
-Il workflow [Build iOS](.github/workflows/ios.yml) compila l'app su un runner macOS e si avvia a mano:
+The [Build iOS](.github/workflows/ios.yml) workflow builds the app on a macOS runner and is started by hand:
 
-1. Su GitHub aprire **Actions**, poi **Build iOS** e **Run workflow**.
-2. A esecuzione terminata scaricare `SpesaVeloce-ipa` dalla sezione Artifacts della pagina Summary.
-3. Estrarre lo zip, che contiene `SpesaVeloce.ipa`.
+1. On GitHub open **Actions**, then **Build iOS** and **Run workflow**.
+2. When the run finishes, download `SpesaVeloce-ipa` from the Artifacts section of the Summary page.
+3. Extract the zip, which contains `SpesaVeloce.ipa`.
 
-Su un Mac lo stesso passaggio si esegue con `flutter build ios --release --no-codesign`.
+On a Mac the same step is `flutter build ios --release --no-codesign`.
 
-L'IPA non è firmato e va firmato prima dell'installazione.
+The IPA is not signed and must be signed before installing it.
 
-## Installazione su iPhone
+## Installing on iPhone
 
-L'IPA prodotto da GitHub Actions non è firmato. [Sideloadly](https://sideloadly.io) lo firma con un Apple ID e lo installa sull'iPhone collegato con il cavo. Funziona sia da Windows sia da Mac e non richiede Flutter né Xcode.
+The IPA built by GitHub Actions is not signed. [Sideloadly](https://sideloadly.io) signs it with an Apple ID and installs it on an iPhone connected with a cable. It works from both Windows and Mac and needs neither Flutter nor Xcode.
 
-Conviene usare l'Apple ID di chi userà l'iPhone: sarà la stessa persona a dover rinnovare la firma.
+Use the Apple ID of the person who will use the iPhone: that person will have to renew the signature.
 
-### Da Windows
+### From Windows
 
-1. Installare iTunes e iCloud dal sito Apple (non dal Microsoft Store) e [Sideloadly](https://sideloadly.io).
-2. Collegare l'iPhone con il cavo, sbloccarlo e autorizzare il computer.
-3. In Sideloadly caricare `SpesaVeloce.ipa`, selezionare l'iPhone, inserire il proprio Apple ID e premere **Start**.
-4. Completare la [configurazione dell'iPhone](#configurazione-delliphone).
+1. Install iTunes and iCloud from the Apple website (not from the Microsoft Store), and [Sideloadly](https://sideloadly.io).
+2. Connect the iPhone with the cable, unlock it and trust the computer.
+3. In Sideloadly load `SpesaVeloce.ipa`, select the iPhone, enter your Apple ID and press **Start**.
+4. Complete the [iPhone setup](#iphone-setup).
 
-### Da Mac
+### From Mac
 
-1. Scaricare e installare [Sideloadly](https://sideloadly.io) per macOS. Al primo avvio concedere i permessi richiesti.
-2. Collegare l'iPhone con il cavo, sbloccarlo e autorizzare il computer.
-3. Trascinare `SpesaVeloce.ipa` nella finestra di Sideloadly, selezionare l'iPhone, inserire il proprio Apple ID e premere **Start**. Con la verifica in due passaggi viene chiesto anche il codice ricevuto sull'iPhone.
-4. Al termine il log di Sideloadly deve finire con `Done`.
-5. Completare la [configurazione dell'iPhone](#configurazione-delliphone).
+1. Download and install [Sideloadly](https://sideloadly.io) for macOS. On first launch, grant the permissions it asks for.
+2. Connect the iPhone with the cable, unlock it and trust the computer.
+3. Drag `SpesaVeloce.ipa` into the Sideloadly window, select the iPhone, enter your Apple ID and press **Start**. With two-factor authentication you are also asked for the code received on the iPhone.
+4. When it finishes, the Sideloadly log must end with `Done`.
+5. Complete the [iPhone setup](#iphone-setup).
 
-### Configurazione dell'iPhone
+### iPhone setup
 
-1. Aprire l'app: iOS mostra un avviso che richiede la Modalità sviluppatore.
-2. Attivare **Impostazioni > Privacy e sicurezza > Modalità sviluppatore**. La voce compare solo dopo aver installato la prima app firmata da uno sviluppatore: se prima non c'era, ora è in fondo all'elenco.
-3. L'iPhone si riavvia. Dopo il riavvio confermare con **Attiva** e inserire il codice di sblocco.
-4. In **Impostazioni > Generali > VPN e gestione dispositivo** selezionare l'Apple ID usato per firmare e premere **Autorizza**.
+1. Open the app: iOS shows a warning asking for Developer Mode.
+2. Turn on **Settings > Privacy & Security > Developer Mode**. The option appears only after the first app signed by a developer is installed: if it was not there before, it is now at the bottom of the list.
+3. The iPhone restarts. After the restart, confirm with **Turn On** and enter the passcode.
+4. In **Settings > General > VPN & Device Management** select the Apple ID used for signing and tap **Trust**.
 
-Su iOS 15 la Modalità sviluppatore non esiste e basta il punto 4.
+On iOS 15 Developer Mode does not exist and step 4 is enough.
 
-### Rinnovo della firma
+### Renewing the signature
 
-Con un Apple ID gratuito la firma dura 7 giorni, poi l'app non si apre più. Per rinnovarla ripetere l'installazione con lo stesso Apple ID: l'app viene sostituita e i dati restano. Non eliminare l'app dall'iPhone, perché eliminandola si perdono i dati; per sicurezza esportare periodicamente un backup.
+With a free Apple ID the signature lasts 7 days, then the app no longer opens. To renew it, repeat the installation with the same Apple ID: the app is replaced and the data stays. Do not delete the app from the iPhone, because deleting it deletes the data; to be safe, export a backup now and then.
 
-Con un account Apple Developer a pagamento la firma dura un anno.
+With a paid Apple Developer account the signature lasts one year.
 
-## Test
+## Tests
 
 ```
 flutter analyze
 flutter test
 ```
 
-## Struttura del progetto
+## Project structure
 
 ```
 lib/
-  main.dart       avvio e navigazione
-  models.dart     spese, categorie, ricorrenze
-  storage.dart    database SQLite
-  store.dart      stato dell'app
-  stats.dart      calcoli delle statistiche
-  backup.dart     esportazione e importazione JSON/CSV
-  format.dart     importi e date
-  theme.dart      colori, icone e tema
-  widgets.dart    componenti condivisi e grafici
-  screens/        schermate
-test/             test della logica e del database
+  main.dart       startup and navigation
+  l10n.dart       English and Italian texts
+  models.dart     expenses, categories, recurring expenses
+  legacy.dart     conversion of version 1.0 data
+  storage.dart    SQLite database
+  store.dart      app state
+  stats.dart      statistics
+  backup.dart     JSON/CSV export and import
+  format.dart     amounts and dates
+  theme.dart      colors, icons and theme
+  widgets.dart    shared components and charts
+  screens/        screens
+test/             tests of the logic and the database
 ```
 
-## Librerie principali
+## Main libraries
 
-- `sqflite`: database locale
-- `fl_chart`: grafici
-- `file_picker`: selezione e salvataggio dei file
-- `material_ui`: componenti dell'interfaccia
-- `intl`: formati italiani di date e importi
+- `sqflite`: local database
+- `fl_chart`: charts
+- `file_picker`: picking and saving files
+- `material_ui`: interface components
+- `intl`: date and number formats in each language

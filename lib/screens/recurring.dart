@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../format.dart';
+import '../l10n.dart';
 import '../models.dart';
 import '../store.dart';
 import '../widgets.dart';
@@ -14,30 +15,28 @@ class RecurringScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = S.of(context);
     final store = StoreScope.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Spese ricorrenti')),
+      appBar: AppBar(title: Text(s.recurringTitle)),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _open(context),
         icon: const Icon(Icons.add),
-        label: const Text('Ricorrenza'),
+        label: Text(s.addRecurring),
       ),
       body: store.recurring.isEmpty
-          ? const EmptyState(
-              icon: Icons.event_repeat,
-              text: 'Affitto, abbonamenti, bollette: aggiungili qui e verranno '
-                  'registrati da soli alla scadenza.')
+          ? EmptyState(icon: Icons.event_repeat, text: s.recurringEmpty)
           : ListView(
               padding: const EdgeInsets.only(bottom: 96),
               children: [
                 for (final r in store.recurring)
                   ListTile(
                     leading: CategoryAvatar(store.category(r.categoryId)),
-                    title: Text(
-                        r.description.isEmpty ? store.category(r.categoryId).name : r.description),
-                    subtitle: Text(r.active
-                        ? '${r.frequency.label} · prossima ${dayLong(r.next)}'
-                        : '${r.frequency.label} · in pausa'),
+                    title: Text(r.description.isEmpty
+                        ? s.categoryName(store.category(r.categoryId))
+                        : r.description),
+                    subtitle:
+                        Text(r.active ? s.nextDue(r.frequency, r.next) : s.paused(r.frequency)),
                     trailing: Text(euro(r.amountCents),
                         style: Theme.of(context).textTheme.titleSmall),
                     onTap: () => _open(context, r),
@@ -62,8 +61,8 @@ class _RecurringFormState extends State<RecurringForm> {
       TextEditingController(text: _old == null ? '' : amountInput(_old.amountCents));
   late final _desc = TextEditingController(text: _old?.description ?? '');
   late String? _category = _old?.categoryId;
-  late PaymentMethod _method = _old?.method ?? PaymentMethod.carta;
-  late Frequency _freq = _old?.frequency ?? Frequency.mensile;
+  late PaymentMethod _method = _old?.method ?? PaymentMethod.card;
+  late Frequency _freq = _old?.frequency ?? Frequency.monthly;
   late DateTime _start = _old?.start ?? StoreScope.read(context).today;
   late bool _active = _old?.active ?? true;
   bool _saving = false;
@@ -77,9 +76,10 @@ class _RecurringFormState extends State<RecurringForm> {
 
   Future<void> _save() async {
     if (_saving) return;
+    final s = S.of(context);
     final cents = parseAmount(_amount.text);
     if (cents == null || _category == null) {
-      toast(context, cents == null ? 'Inserisci un importo valido' : 'Scegli una categoria');
+      toast(context, cents == null ? s.invalidAmount : s.chooseCategory);
       return;
     }
     _saving = true;
@@ -99,20 +99,21 @@ class _RecurringFormState extends State<RecurringForm> {
 
   @override
   Widget build(BuildContext context) {
+    final s = S.of(context);
     final store = StoreScope.of(context);
     final old = _old;
     return Scaffold(
       appBar: AppBar(
-        title: Text(old == null ? 'Nuova ricorrenza' : 'Modifica ricorrenza'),
+        title: Text(old == null ? s.newRecurring : s.editRecurring),
         actions: [
           if (old != null)
             IconButton(
-              tooltip: 'Elimina',
+              tooltip: s.delete,
               icon: const Icon(Icons.delete_outline),
               onPressed: () async {
                 final nav = Navigator.of(context);
-                final ok = await confirm(context, 'Eliminare la ricorrenza?',
-                    'Le spese già registrate restano nei movimenti.', 'Elimina');
+                final ok = await confirm(
+                    context, s.deleteRecurringTitle, s.deleteRecurringText, s.delete);
                 if (!ok) return;
                 await store.deleteRecurring(old.id);
                 nav.pop();
@@ -126,13 +127,13 @@ class _RecurringFormState extends State<RecurringForm> {
           TextField(
             controller: _desc,
             textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(labelText: 'Descrizione', hintText: 'Affitto'),
+            decoration: InputDecoration(labelText: s.description, hintText: s.descriptionHint),
           ),
           const SizedBox(height: 16),
           TextField(
             controller: _amount,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(labelText: 'Importo', suffixText: '€'),
+            decoration: InputDecoration(labelText: s.amount, suffixText: '€'),
           ),
           const SizedBox(height: 16),
           CategoryPicker(selected: _category, onSelected: (c) => setState(() => _category = c)),
@@ -140,35 +141,35 @@ class _RecurringFormState extends State<RecurringForm> {
           Wrap(spacing: 8, children: [
             for (final f in Frequency.values)
               ChoiceChip(
-                label: Text(f.label),
+                label: Text(s.frequency(f)),
                 selected: _freq == f,
                 onSelected: (_) => setState(() => _freq = f),
               ),
           ]),
           const SizedBox(height: 16),
           DateField(
-            label: 'Prima scadenza',
+            label: s.firstDue,
             date: _start,
             onChanged: (d) => setState(() => _start = d),
           ),
           if (old == null && _start.isBefore(store.today))
-            const Padding(
-              padding: EdgeInsets.only(top: 8),
-              child: Text('Le scadenze passate verranno registrate subito nei movimenti.'),
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(s.pastDueNote),
             ),
           const SizedBox(height: 16),
           MethodPicker(selected: _method, onSelected: (m) => setState(() => _method = m)),
           const SizedBox(height: 8),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            title: const Text('Attiva'),
+            title: Text(s.active),
             value: _active,
             onChanged: (x) => setState(() => _active = x),
           ),
           const SizedBox(height: 8),
           FilledButton(
             onPressed: _save,
-            child: const Padding(padding: EdgeInsets.all(12), child: Text('Salva')),
+            child: Padding(padding: const EdgeInsets.all(12), child: Text(s.save)),
           ),
         ],
       ),

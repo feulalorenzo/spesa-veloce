@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../backup.dart';
 import '../format.dart';
+import '../l10n.dart';
 import '../store.dart';
 import '../widgets.dart';
 import 'categories.dart';
@@ -14,6 +15,7 @@ class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
   Future<void> _budget(BuildContext context) async {
+    final s = S.of(context);
     final store = StoreScope.read(context);
     final text = await showDialog<String>(
       context: context,
@@ -26,16 +28,20 @@ class SettingsScreen extends StatelessWidget {
     }
     final cents = parseAmount(text);
     if (cents == null) {
-      if (context.mounted) toast(context, 'Importo non valido');
+      if (context.mounted) toast(context, s.invalidAmountShort);
       return;
     }
     await store.setSetting('monthlyBudget', '$cents');
   }
 
   Future<void> _export(BuildContext context, {required bool csv}) async {
+    final s = S.of(context);
     final store = StoreScope.read(context);
     final content = csv
-        ? expensesToCsv(store.expenses, (id) => store.category(id).name)
+        ? expensesToCsv(
+            store.expenses,
+            CsvLabels(s.csvHeaders, (id) => s.categoryName(store.category(id)), s.method),
+          )
         : store.backup().toJson();
     try {
       final saved = await FilePicker.saveFile(
@@ -45,95 +51,97 @@ class SettingsScreen extends StatelessWidget {
       );
       if (saved == null) return;
       if (!csv) await store.setSetting('lastBackup', isoDay(store.today));
-      if (context.mounted) toast(context, 'File salvato');
+      if (context.mounted) toast(context, s.fileSaved);
     } catch (e) {
-      if (context.mounted) toast(context, 'Esportazione non riuscita: $e');
+      if (context.mounted) toast(context, s.exportFailed(e));
     }
   }
 
   Future<void> _import(BuildContext context) async {
+    final s = S.of(context);
     final store = StoreScope.read(context);
     try {
       final file = await FilePicker.pickFile();
       if (file == null) return;
-      final text = utf8.decode(await file.readAsBytes());
+      final String text;
+      try {
+        text = utf8.decode(await file.readAsBytes()).replaceFirst('﻿', '');
+      } on FormatException {
+        throw const ImportException(ImportError.unreadable);
+      }
       if (!context.mounted) return;
-      if (text.replaceFirst('﻿', '').trimLeft().startsWith('{')) {
-        await _importBackup(context, store, Backup.fromJson(text.replaceFirst('﻿', '')));
+      if (text.trimLeft().startsWith('{')) {
+        await _importBackup(context, store, Backup.fromJson(text));
       } else {
         await _importCsv(context, store, parseCsv(text));
       }
-    } on FormatException catch (e) {
-      if (context.mounted) {
-        toast(context,
-            e.source == null ? e.message : 'Il file non è leggibile: serve un JSON o CSV in UTF-8.');
-      }
+    } on ImportException catch (e) {
+      if (context.mounted) toast(context, s.importError(e.error));
     } catch (e) {
-      if (context.mounted) toast(context, 'Importazione non riuscita: $e');
+      if (context.mounted) toast(context, s.importFailed(e));
     }
   }
 
   Future<void> _importBackup(BuildContext context, Store store, Backup b) async {
+    final s = S.of(context);
     final replace = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('Importa backup'),
-        content: Text('Il file contiene ${b.expenses.length} spese.\n\n'
-            'Unisci: aggiunge solo ciò che manca.\n'
-            'Sostituisci: cancella i dati attuali (${store.expenses.length} spese) '
-            'e carica quelli del file.'),
+        title: Text(s.importBackupTitle),
+        content: Text(s.importBackupText(b.expenses.length, store.expenses.length)),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Annulla')),
-          TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Sostituisci')),
-          FilledButton(onPressed: () => Navigator.pop(c, false), child: const Text('Unisci')),
+          TextButton(onPressed: () => Navigator.pop(c), child: Text(s.cancel)),
+          TextButton(onPressed: () => Navigator.pop(c, true), child: Text(s.replace)),
+          FilledButton(onPressed: () => Navigator.pop(c, false), child: Text(s.merge)),
         ],
       ),
     );
     if (replace == null) return;
     if (replace) {
       await store.replaceWith(b);
-      if (context.mounted) toast(context, 'Dati ripristinati: ${b.expenses.length} spese');
+      if (context.mounted) toast(context, s.restored(b.expenses.length));
     } else {
       final n = await store.mergeWith(b);
-      if (context.mounted) toast(context, '$n spese aggiunte');
+      if (context.mounted) toast(context, s.added(n));
     }
   }
 
   Future<void> _importCsv(BuildContext context, Store store, CsvResult r) async {
-    final bad = r.badLines;
+    final s = S.of(context);
     final ok = await confirm(
-      context,
-      'Importa CSV',
-      'Trovate ${r.rows.length} spese. Quelle già presenti non verranno duplicate.'
-          '${bad.isEmpty ? '' : '\n\n${bad.length} righe non valide saranno ignorate (${bad.take(8).join(', ')}${bad.length > 8 ? '…' : ''}).'}',
-      'Importa',
-    );
+        context, s.importCsvTitle, s.importCsvText(r.rows.length, r.badLines), s.import);
     if (!ok) return;
     final n = await store.importCsv(r.rows);
-    if (context.mounted) toast(context, '$n spese aggiunte');
+    if (context.mounted) toast(context, s.added(n));
   }
 
   Future<void> _wipe(BuildContext context) async {
+    final s = S.of(context);
     final store = StoreScope.read(context);
-    final ok = await confirm(
-        context,
-        'Cancellare tutti i dati?',
-        'Verranno eliminate ${store.expenses.length} spese, le ricorrenze, le categorie '
-            'personali e i budget. Non si può annullare: esporta prima un backup.',
-        'Cancella tutto');
+    final ok =
+        await confirm(context, s.wipeTitle, s.wipeText(store.expenses.length), s.wipeConfirm);
     if (!ok) return;
     await store.wipe();
-    if (context.mounted) toast(context, 'Dati cancellati');
+    if (context.mounted) toast(context, s.wiped);
   }
 
   @override
   Widget build(BuildContext context) {
+    final s = S.of(context);
     final store = StoreScope.of(context);
     void push(Widget w) =>
         Navigator.push(context, MaterialPageRoute<void>(builder: (_) => w));
-    Widget header(String s) => Padding(
+    Widget header(String text) => Padding(
           padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
-          child: Text(s, style: Theme.of(context).textTheme.labelLarge),
+          child: Text(text, style: Theme.of(context).textTheme.labelLarge),
+        );
+    Widget choice(String key, String value, List<(String, String)> options) => Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          child: SegmentedButton<String>(
+            segments: [for (final (v, label) in options) ButtonSegment(value: v, label: Text(label))],
+            selected: {value},
+            onSelectionChanged: (x) => store.setSetting(key, x.first),
+          ),
         );
     final budget = store.monthlyBudget;
     final last = store.lastBackup;
@@ -141,69 +149,63 @@ class SettingsScreen extends StatelessWidget {
       child: ListView(
         padding: const EdgeInsets.only(bottom: 24),
         children: [
-          header('Pianificazione'),
+          header(s.planning),
           ListTile(
             leading: const Icon(Icons.savings_outlined),
-            title: const Text('Budget mensile'),
-            subtitle: Text(budget == null ? 'Non impostato' : euro(budget)),
+            title: Text(s.monthlyBudget),
+            subtitle: Text(budget == null ? s.notSet : euro(budget)),
             onTap: () => _budget(context),
           ),
           ListTile(
             leading: const Icon(Icons.category_outlined),
-            title: const Text('Categorie e budget'),
-            subtitle: Text('${store.categories.length} categorie'),
+            title: Text(s.categoriesTitle),
+            subtitle: Text(s.categoriesCount(store.categories.length)),
             onTap: () => push(const CategoriesScreen()),
           ),
           ListTile(
             leading: const Icon(Icons.event_repeat),
-            title: const Text('Spese ricorrenti'),
-            subtitle: Text('${store.recurring.where((r) => r.active).length} attive'),
+            title: Text(s.recurringTitle),
+            subtitle: Text(s.activeCount(store.recurring.where((r) => r.active).length)),
             onTap: () => push(const RecurringScreen()),
           ),
-          header('I tuoi dati'),
+          header(s.yourData),
           ListTile(
             leading: const Icon(Icons.save_alt),
-            title: const Text('Esporta backup completo'),
-            subtitle: Text(last == null
-                ? 'File JSON con tutti i dati'
-                : 'Ultimo backup: ${dayLong(last)}'),
+            title: Text(s.exportBackup),
+            subtitle: Text(last == null ? s.exportBackupHint : s.lastBackup(last)),
             onTap: () => _export(context, csv: false),
           ),
           ListTile(
             leading: const Icon(Icons.table_chart_outlined),
-            title: const Text('Esporta spese in CSV'),
-            subtitle: const Text('Per Excel o Fogli Google'),
+            title: Text(s.exportCsv),
+            subtitle: Text(s.exportCsvHint),
             onTap: () => _export(context, csv: true),
           ),
           ListTile(
             leading: const Icon(Icons.file_open_outlined),
-            title: const Text('Importa'),
-            subtitle: const Text('Backup JSON oppure CSV'),
+            title: Text(s.import),
+            subtitle: Text(s.importHint),
             onTap: () => _import(context),
           ),
           ListTile(
             leading: const Icon(Icons.delete_forever_outlined),
-            title: const Text('Cancella tutti i dati'),
+            title: Text(s.wipeAll),
             onTap: () => _wipe(context),
           ),
-          header('Aspetto'),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(value: 'system', label: Text('Sistema')),
-                ButtonSegment(value: 'light', label: Text('Chiaro')),
-                ButtonSegment(value: 'dark', label: Text('Scuro')),
-              ],
-              selected: {store.themeMode},
-              onSelectionChanged: (s) => store.setSetting('themeMode', s.first),
-            ),
-          ),
-          const Padding(
-            padding: EdgeInsets.all(16),
-            child: Text('I dati restano solo su questo telefono: disinstallando '
-                "l'app si perdono, quindi esporta ogni tanto un backup."),
-          ),
+          header(s.appearance),
+          choice('themeMode', store.themeMode, [
+            ('system', s.themeSystem),
+            ('light', s.themeLight),
+            ('dark', s.themeDark),
+          ]),
+          header(s.language),
+          // Language names stay in their own language.
+          choice('language', store.language, [
+            ('system', s.themeSystem),
+            ('it', 'Italiano'),
+            ('en', 'English'),
+          ]),
+          Padding(padding: const EdgeInsets.all(16), child: Text(s.localOnlyNote)),
         ],
       ),
     );
@@ -229,19 +231,20 @@ class _BudgetDialogState extends State<_BudgetDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-        title: const Text('Budget mensile'),
-        content: TextField(
-          controller: _c,
-          autofocus: true,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(
-              suffixText: '€', helperText: 'Lascia vuoto per toglierlo'),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annulla')),
-          FilledButton(
-              onPressed: () => Navigator.pop(context, _c.text), child: const Text('Salva')),
-        ],
-      );
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    return AlertDialog(
+      title: Text(s.monthlyBudget),
+      content: TextField(
+        controller: _c,
+        autofocus: true,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        decoration: InputDecoration(suffixText: '€', helperText: s.budgetHelper),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(s.cancel)),
+        FilledButton(onPressed: () => Navigator.pop(context, _c.text), child: Text(s.save)),
+      ],
+    );
+  }
 }

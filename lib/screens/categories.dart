@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../format.dart';
+import '../l10n.dart';
 import '../models.dart';
 import '../store.dart';
 import '../theme.dart';
@@ -14,13 +15,14 @@ class CategoriesScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = S.of(context);
     final store = StoreScope.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Categorie e budget')),
+      appBar: AppBar(title: Text(s.categoriesTitle)),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _open(context),
         icon: const Icon(Icons.add),
-        label: const Text('Categoria'),
+        label: Text(s.addCategory),
       ),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 96),
@@ -28,10 +30,9 @@ class CategoriesScreen extends StatelessWidget {
           for (final c in store.categories)
             ListTile(
               leading: CategoryAvatar(c),
-              title: Text(c.name),
-              subtitle: Text(c.budgetCents == null
-                  ? 'Nessun budget'
-                  : 'Budget ${euro(c.budgetCents!)} al mese'),
+              title: Text(s.categoryName(c)),
+              subtitle: Text(
+                  c.budgetCents == null ? s.noBudget : s.monthlyBudgetOf(c.budgetCents!)),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => _open(context, c),
             ),
@@ -51,7 +52,8 @@ class CategoryForm extends StatefulWidget {
 
 class _CategoryFormState extends State<CategoryForm> {
   late final Category? _old = widget.category;
-  late final _name = TextEditingController(text: _old?.name ?? '');
+  late final _name = TextEditingController(
+      text: _old == null ? '' : S.of(context).categoryName(_old));
   late final _budget = TextEditingController(
       text: _old?.budgetCents == null ? '' : amountInput(_old!.budgetCents!));
   late String _icon = _old?.icon ?? 'other';
@@ -65,27 +67,31 @@ class _CategoryFormState extends State<CategoryForm> {
   }
 
   Future<void> _save() async {
+    final s = S.of(context);
     final store = StoreScope.read(context);
     final name = _name.text.trim();
     final raw = _budget.text.trim();
     final budget = raw.isEmpty ? null : parseAmount(raw);
     final clash = store.categories
-        .any((c) => c.id != _old?.id && c.name.toLowerCase() == name.toLowerCase());
+        .any((c) => c.id != _old?.id && s.categoryName(c).toLowerCase() == name.toLowerCase());
     final error = name.isEmpty
-        ? 'Inserisci un nome'
+        ? s.enterName
         : clash
-            ? 'Esiste già una categoria con questo nome'
+            ? s.nameTaken
             : raw.isNotEmpty && budget == null
-                ? 'Il budget non è un importo valido'
+                ? s.invalidBudget
                 : null;
     if (error != null) {
       toast(context, error);
       return;
     }
+    // A built-in category left with one of its own names keeps following the
+    // app language.
+    final builtIn = defaultCategoryNames[_old?.id] ?? const <String>[];
     final nav = Navigator.of(context);
     await store.saveCategory(Category(
       id: _old?.id ?? newId(),
-      name: name,
+      name: builtIn.contains(name) ? '' : name,
       icon: _icon,
       colorSlot: _slot,
       budgetCents: budget,
@@ -96,25 +102,26 @@ class _CategoryFormState extends State<CategoryForm> {
 
   @override
   Widget build(BuildContext context) {
+    final s = S.of(context);
     final store = StoreScope.of(context);
     final v = Viz.of(context);
     final old = _old;
     return Scaffold(
       appBar: AppBar(
-        title: Text(old == null ? 'Nuova categoria' : 'Modifica categoria'),
+        title: Text(old == null ? s.newCategory : s.editCategory),
         actions: [
           if (old != null && old.id != otherCategoryId)
             IconButton(
-              tooltip: 'Elimina',
+              tooltip: s.delete,
               icon: const Icon(Icons.delete_outline),
               onPressed: () async {
                 final nav = Navigator.of(context);
                 final n = store.expenses.where((e) => e.categoryId == old.id).length;
                 final ok = await confirm(
                     context,
-                    'Eliminare "${old.name}"?',
-                    n == 0 ? 'Nessuna spesa la usa.' : 'Le sue $n spese passeranno ad "Altro".',
-                    'Elimina');
+                    s.deleteCategoryTitle(s.categoryName(old)),
+                    s.deleteCategoryText(n, s.categoryName(store.category(otherCategoryId))),
+                    s.delete);
                 if (!ok) return;
                 await store.deleteCategory(old.id);
                 nav.pop();
@@ -128,17 +135,16 @@ class _CategoryFormState extends State<CategoryForm> {
           TextField(
             controller: _name,
             textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(labelText: 'Nome'),
+            decoration: InputDecoration(labelText: s.name),
           ),
           const SizedBox(height: 16),
           TextField(
             controller: _budget,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(
-                labelText: 'Budget mensile (facoltativo)', suffixText: '€'),
+            decoration: InputDecoration(labelText: s.budgetOptional, suffixText: '€'),
           ),
           const SizedBox(height: 16),
-          Text('Colore', style: Theme.of(context).textTheme.labelLarge),
+          Text(s.color, style: Theme.of(context).textTheme.labelLarge),
           const SizedBox(height: 8),
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (var i = 0; i < 8; i++)
@@ -152,7 +158,7 @@ class _CategoryFormState extends State<CategoryForm> {
               ),
           ]),
           const SizedBox(height: 16),
-          Text('Icona', style: Theme.of(context).textTheme.labelLarge),
+          Text(s.icon, style: Theme.of(context).textTheme.labelLarge),
           const SizedBox(height: 8),
           Wrap(spacing: 4, runSpacing: 4, children: [
             for (final MapEntry(:key, :value) in categoryIcons.entries)
@@ -169,7 +175,7 @@ class _CategoryFormState extends State<CategoryForm> {
           const SizedBox(height: 16),
           FilledButton(
             onPressed: _save,
-            child: const Padding(padding: EdgeInsets.all(12), child: Text('Salva')),
+            child: Padding(padding: const EdgeInsets.all(12), child: Text(s.save)),
           ),
         ],
       ),

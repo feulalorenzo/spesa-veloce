@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../format.dart';
+import '../l10n.dart';
 import '../models.dart';
 import '../store.dart';
 import '../theme.dart';
@@ -16,10 +17,10 @@ Future<void> openExpenseForm(BuildContext context, {Expense? expense, Expense? t
 class ExpenseForm extends StatefulWidget {
   const ExpenseForm({super.key, this.expense, this.template});
 
-  /// Spesa da modificare.
+  /// The expense to edit.
   final Expense? expense;
 
-  /// Spesa da cui copiare i valori.
+  /// The expense to copy the values from.
   final Expense? template;
 
   @override
@@ -42,8 +43,8 @@ class _ExpenseFormState extends State<ExpenseForm> {
     super.initState();
     final store = StoreScope.read(context);
     _date = widget.expense?.date ?? store.today;
-    // Ripropone l'ultimo metodo usato.
-    _method = _src?.method ?? store.expenses.firstOrNull?.method ?? PaymentMethod.carta;
+    // Suggest the last method used.
+    _method = _src?.method ?? store.expenses.firstOrNull?.method ?? PaymentMethod.card;
   }
 
   @override
@@ -56,12 +57,13 @@ class _ExpenseFormState extends State<ExpenseForm> {
 
   Future<void> _save() async {
     if (_saving) return;
+    final s = S.of(context);
     final cents = parseAmount(_amount.text);
     final cat = _category;
     final error = cents == null
-        ? 'Inserisci un importo valido, ad esempio 12,50'
+        ? s.invalidAmount
         : cat == null
-            ? 'Scegli una categoria'
+            ? s.chooseCategory
             : null;
     if (error != null) {
       toast(context, error);
@@ -82,16 +84,17 @@ class _ExpenseFormState extends State<ExpenseForm> {
 
   @override
   Widget build(BuildContext context) {
+    final s = S.of(context);
     final store = StoreScope.of(context);
     final t = Theme.of(context).textTheme;
     final editing = widget.expense;
     return Scaffold(
       appBar: AppBar(
-        title: Text(editing == null ? 'Nuova spesa' : 'Modifica spesa'),
+        title: Text(editing == null ? s.newExpense : s.editExpense),
         actions: [
           if (editing != null) ...[
             IconButton(
-              tooltip: 'Duplica',
+              tooltip: s.duplicate,
               icon: const Icon(Icons.copy_outlined),
               onPressed: () => Navigator.pushReplacement(
                   context,
@@ -99,7 +102,7 @@ class _ExpenseFormState extends State<ExpenseForm> {
                       fullscreenDialog: true, builder: (_) => ExpenseForm(template: editing))),
             ),
             IconButton(
-              tooltip: 'Elimina',
+              tooltip: s.delete,
               icon: const Icon(Icons.delete_outline),
               onPressed: () async {
                 final nav = Navigator.of(context);
@@ -120,17 +123,17 @@ class _ExpenseFormState extends State<ExpenseForm> {
             textInputAction: TextInputAction.next,
             textAlign: TextAlign.center,
             style: t.displaySmall?.copyWith(fontWeight: FontWeight.w600),
-            decoration: const InputDecoration(
-              hintText: '0,00',
+            decoration: InputDecoration(
+              hintText: s.amountHint,
               suffixText: '€',
               border: InputBorder.none,
-              labelText: 'Importo',
+              labelText: s.amount,
               floatingLabelAlignment: FloatingLabelAlignment.center,
               floatingLabelBehavior: FloatingLabelBehavior.always,
             ),
           ),
           const SizedBox(height: 12),
-          Text('Categoria', style: t.labelLarge),
+          Text(s.category, style: t.labelLarge),
           const SizedBox(height: 8),
           CategoryPicker(
             selected: _category,
@@ -151,13 +154,13 @@ class _ExpenseFormState extends State<ExpenseForm> {
                       seen.add(e.description.toLowerCase()))
                   .take(4);
             },
-            // Dal suggerimento riprende anche la categoria.
+            // A suggestion also brings its category.
             onSelected: (e) => setState(() => _category ??= e.categoryId),
             fieldViewBuilder: (c, controller, focus, submit) => TextField(
               controller: controller,
               focusNode: focus,
               textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(labelText: 'Descrizione (facoltativa)'),
+              decoration: InputDecoration(labelText: s.descriptionOptional),
             ),
             optionsViewBuilder: (c, select, options) => Align(
               alignment: Alignment.topLeft,
@@ -173,7 +176,7 @@ class _ExpenseFormState extends State<ExpenseForm> {
                         ListTile(
                           dense: true,
                           title: Text(e.description),
-                          subtitle: Text(store.category(e.categoryId).name),
+                          subtitle: Text(s.categoryName(store.category(e.categoryId))),
                           onTap: () => select(e),
                         ),
                     ],
@@ -183,9 +186,9 @@ class _ExpenseFormState extends State<ExpenseForm> {
             ),
           ),
           const SizedBox(height: 16),
-          DateField(date: _date, onChanged: (d) => setState(() => _date = d)),
+          DateField(label: s.date, date: _date, onChanged: (d) => setState(() => _date = d)),
           const SizedBox(height: 16),
-          Text('Metodo di pagamento', style: t.labelLarge),
+          Text(s.paymentMethod, style: t.labelLarge),
           const SizedBox(height: 8),
           MethodPicker(selected: _method, onSelected: (m) => setState(() => _method = m)),
         ],
@@ -195,7 +198,7 @@ class _ExpenseFormState extends State<ExpenseForm> {
           padding: EdgeInsets.fromLTRB(16, 8, 16, 12 + MediaQuery.viewInsetsOf(context).bottom),
           child: FilledButton(
             onPressed: _save,
-            child: const Padding(padding: EdgeInsets.all(12), child: Text('Salva')),
+            child: Padding(padding: const EdgeInsets.all(12), child: Text(s.save)),
           ),
         ),
       ),
@@ -211,11 +214,12 @@ class CategoryPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final v = Viz.of(context);
+    final s = S.of(context);
     return Wrap(spacing: 8, runSpacing: 4, children: [
       for (final c in StoreScope.of(context).categories)
         ChoiceChip(
           avatar: Icon(categoryIcon(c), size: 18, color: v.slot(c.colorSlot)),
-          label: Text(c.name),
+          label: Text(s.categoryName(c)),
           selected: selected == c.id,
           showCheckmark: false,
           onSelected: (_) => onSelected(c.id),
@@ -233,7 +237,7 @@ class MethodPicker extends StatelessWidget {
   Widget build(BuildContext context) => Wrap(spacing: 8, runSpacing: 4, children: [
         for (final m in PaymentMethod.values)
           ChoiceChip(
-            label: Text(m.label),
+            label: Text(S.of(context).method(m)),
             selected: selected == m,
             onSelected: (_) => onSelected(m),
           ),
@@ -241,7 +245,7 @@ class MethodPicker extends StatelessWidget {
 }
 
 class DateField extends StatelessWidget {
-  const DateField({super.key, required this.date, required this.onChanged, this.label = 'Data'});
+  const DateField({super.key, required this.date, required this.onChanged, required this.label});
   final DateTime date;
   final ValueChanged<DateTime> onChanged;
   final String label;

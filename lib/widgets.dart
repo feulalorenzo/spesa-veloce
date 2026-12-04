@@ -4,6 +4,7 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'format.dart';
+import 'l10n.dart';
 import 'models.dart';
 import 'screens/expense_form.dart';
 import 'store.dart';
@@ -64,7 +65,7 @@ class CategoryAvatar extends StatelessWidget {
   }
 }
 
-/// Frecce per cambiare mese o anno.
+/// Arrows to move to another month or year.
 class PeriodSwitcher extends StatelessWidget {
   const PeriodSwitcher({super.key, required this.label, required this.onShift, this.onTap});
   final String label;
@@ -76,7 +77,7 @@ class PeriodSwitcher extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           IconButton(
-              tooltip: 'Precedente',
+              tooltip: S.of(context).previous,
               onPressed: () => onShift(-1),
               icon: const Icon(Icons.chevron_left)),
           TextButton(
@@ -84,14 +85,14 @@ class PeriodSwitcher extends StatelessWidget {
             child: Text(label, style: Theme.of(context).textTheme.titleMedium),
           ),
           IconButton(
-              tooltip: 'Successivo',
+              tooltip: S.of(context).next,
               onPressed: () => onShift(1),
               icon: const Icon(Icons.chevron_right)),
         ],
       );
 }
 
-/// Variazione rispetto a un periodo: icona + testo, mai solo colore.
+/// Change against a period: icon plus text, never color alone.
 class DeltaText extends StatelessWidget {
   const DeltaText({super.key, required this.now, required this.before, required this.versus});
   final int now;
@@ -102,7 +103,8 @@ class DeltaText extends StatelessWidget {
   Widget build(BuildContext context) {
     final v = Viz.of(context);
     final style = Theme.of(context).textTheme.bodyMedium?.copyWith(color: v.ink2);
-    if (before == 0) return Text('Nessuna spesa precedente con cui confrontare', style: style);
+    final s = S.of(context);
+    if (before == 0) return Text(s.nothingToCompare, style: style);
     final pct = ((now - before) / before * 100).round();
     final icon = pct > 0
         ? Icons.trending_up
@@ -114,8 +116,7 @@ class DeltaText extends StatelessWidget {
       Icon(icon, size: 18, color: color),
       const SizedBox(width: 6),
       Expanded(
-        child: Text('${pct > 0 ? '+' : ''}$pct% rispetto $versus (${euro(before)})',
-            style: style),
+        child: Text(s.delta(pct, versus, before), style: style),
       ),
     ]);
   }
@@ -151,7 +152,7 @@ class StatTile extends StatelessWidget {
   }
 }
 
-/// Riga di riquadri alti uguali.
+/// A row of tiles of equal height.
 class TileRow extends StatelessWidget {
   const TileRow(this.tiles, {super.key});
   final List<StatTile> tiles;
@@ -173,7 +174,7 @@ class TileRow extends StatelessWidget {
       );
 }
 
-/// Budget usato: accento, poi avviso, poi critico, sempre con testo.
+/// Budget used: accent, then warning, then critical, always with text.
 class BudgetMeter extends StatelessWidget {
   const BudgetMeter({super.key, required this.spent, required this.budget});
   final int spent;
@@ -206,8 +207,8 @@ class BudgetMeter extends StatelessWidget {
           Expanded(
             child: Text(
               left >= 0
-                  ? 'Restano ${euro(left)} su ${euro(budget)}'
-                  : 'Budget superato di ${euro(-left)}',
+                  ? S.of(context).budgetLeft(left, budget)
+                  : S.of(context).budgetOver(-left),
               style: Theme.of(context).textTheme.bodySmall?.copyWith(color: v.ink2),
             ),
           ),
@@ -227,7 +228,7 @@ class BarItem {
   final int? budget;
 }
 
-/// Barre orizzontali ordinate, un solo colore, valore sempre scritto.
+/// Ranked horizontal bars, one color, value always written.
 class RankedBars extends StatelessWidget {
   const RankedBars(this.items, {super.key});
   final List<BarItem> items;
@@ -291,7 +292,7 @@ class RankedBars extends StatelessWidget {
   }
 }
 
-/// Passo "tondo" per l'asse dei valori, in centesimi.
+/// A round step for the value axis, in cents.
 double _niceStep(int maxCents) {
   final raw = max(maxCents, 1000) / 4;
   final mag = pow(10, (log(raw) / ln10).floor()).toDouble();
@@ -340,7 +341,7 @@ FlBorderData _baseline(BuildContext context) => FlBorderData(
       border: Border(bottom: BorderSide(color: Viz.of(context).muted)),
     );
 
-/// Colonne verticali; [highlight] usa l'accento, le altre il grigio.
+/// Vertical columns; [highlight] uses the accent, the others gray.
 class Columns extends StatelessWidget {
   const Columns({
     super.key,
@@ -399,7 +400,7 @@ class Columns extends StatelessWidget {
   }
 }
 
-/// Linea corrente (accento, area) contro un periodo di confronto (grigio).
+/// Current line (accent, with area) against a comparison period (gray).
 class CompareLines extends StatelessWidget {
   const CompareLines({
     super.key,
@@ -502,18 +503,20 @@ class ExpenseTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = S.of(context);
     final c = StoreScope.of(context).category(expense.categoryId);
+    final name = s.categoryName(c);
     final desc = expense.description;
     return ListTile(
       contentPadding: EdgeInsets.symmetric(horizontal: padding),
       leading: CategoryAvatar(c),
-      title: Text(desc.isEmpty ? c.name : desc, maxLines: 1, overflow: TextOverflow.ellipsis),
+      title: Text(desc.isEmpty ? name : desc, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Text(
         [
           if (showDate) dayShort(expense.date),
-          if (desc.isNotEmpty) c.name,
-          expense.method.label,
-          if (expense.recurringId != null) 'ricorrente',
+          if (desc.isNotEmpty) name,
+          s.method(expense.method),
+          if (expense.recurringId != null) s.recurringTag,
         ].join(' · '),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
@@ -561,23 +564,24 @@ Future<bool> confirm(BuildContext context, String title, String text, String act
         title: Text(title),
         content: Text(text),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annulla')),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(S.of(context).cancel)),
           FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(action)),
         ],
       ),
     ) ??
     false;
 
-/// Elimina con possibilità di annullare.
+/// Deletes, with the option to undo.
 Future<void> deleteWithUndo(BuildContext context, Expense e) async {
   final store = StoreScope.read(context);
+  final s = S.of(context);
   final messenger = ScaffoldMessenger.of(context);
   await store.deleteExpense(e.id);
   messenger
     ..clearSnackBars()
     ..showSnackBar(SnackBar(
-      content: Text('Spesa di ${euro(e.amountCents)} eliminata'),
+      content: Text(s.deleted(e.amountCents)),
       persist: false,
-      action: SnackBarAction(label: 'Annulla', onPressed: () => store.saveExpense(e)),
+      action: SnackBarAction(label: s.undo, onPressed: () => store.saveExpense(e)),
     ));
 }

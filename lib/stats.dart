@@ -9,7 +9,7 @@ Iterable<Expense> inMonth(Iterable<Expense> es, DateTime m) =>
 Iterable<Expense> inYear(Iterable<Expense> es, int y) =>
     es.where((e) => e.date.year == y);
 
-/// Dodici totali, gennaio in testa.
+/// Twelve totals, January first.
 List<int> monthlyTotals(Iterable<Expense> es, int year) {
   final t = List.filled(12, 0);
   for (final e in inYear(es, year)) {
@@ -18,7 +18,7 @@ List<int> monthlyTotals(Iterable<Expense> es, int year) {
   return t;
 }
 
-/// Totale progressivo giorno per giorno, fino a [untilDay] compreso.
+/// Running total day by day, up to and including [untilDay].
 List<int> cumulativeMonth(Iterable<Expense> es, DateTime month, int untilDay) {
   final t = List.filled(untilDay, 0);
   for (final e in inMonth(es, month)) {
@@ -37,7 +37,7 @@ List<int> _running(List<int> t) {
   return t;
 }
 
-/// Totali per chiave, dal più grande.
+/// Totals by key, largest first.
 List<MapEntry<K, int>> totalsBy<K>(Iterable<Expense> es, K Function(Expense) key) {
   final m = <K, int>{};
   for (final e in es) {
@@ -47,7 +47,7 @@ List<MapEntry<K, int>> totalsBy<K>(Iterable<Expense> es, K Function(Expense) key
   return m.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
 }
 
-/// Lunedì in testa.
+/// Monday first.
 List<int> weekdayTotals(Iterable<Expense> es) {
   final t = List.filled(7, 0);
   for (final e in es) {
@@ -56,7 +56,7 @@ List<int> weekdayTotals(Iterable<Expense> es) {
   return t;
 }
 
-/// Media dei mesi trascorsi, a partire dal primo con almeno una spesa.
+/// Average of the months elapsed, starting from the first with an expense.
 int monthlyAverage(List<int> totals, int year, DateTime today) {
   final first = totals.indexWhere((t) => t > 0);
   if (first < 0) return 0;
@@ -66,8 +66,8 @@ int monthlyAverage(List<int> totals, int year, DateTime today) {
   return (sum / (last - first)).round();
 }
 
-/// Stima di fine mese: spese già registrate, ritmo giornaliero delle spese non
-/// ricorrenti sui giorni rimanenti, e ricorrenze ancora in arrivo.
+/// Month-end estimate: expenses already recorded, plus the daily pace of the
+/// non-recurring ones over the remaining days, plus recurring ones still due.
 int monthForecast(Iterable<Expense> es, Iterable<Recurring> rs, DateTime today) {
   final month = inMonth(es, today).toList();
   final variable =

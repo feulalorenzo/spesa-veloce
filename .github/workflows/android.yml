@@ -1,6 +1,6 @@
 name: Release Android
 
-# Un tag come v1.0 compila l'APK e lo pubblica nella release 1.0.
+# A tag such as v1.1 builds the APK and publishes it in release 1.1.
 on:
   push:
     tags: ['v*']
@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Installa Flutter
+      - name: Install Flutter
         run: |
           git clone --depth 1 --branch 3.50.1 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
@@ -23,9 +23,9 @@ jobs:
           mkdir -p ~/.gradle
           echo "org.gradle.jvmargs=-Xmx4G -XX:MaxMetaspaceSize=1G" >> ~/.gradle/gradle.properties
 
-      # Senza il secret ogni build ha una firma diversa e non si installa
-      # sopra la precedente.
-      - name: Chiave di firma
+      # Without the secret every build has a different signature and does not
+      # install over the previous one.
+      - name: Signing key
         env:
           KEYSTORE: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
@@ -33,7 +33,7 @@ jobs:
             mkdir -p ~/.android
             echo "$KEYSTORE" | base64 -d > ~/.android/debug.keystore
           else
-            echo "::warning::DEBUG_KEYSTORE_BASE64 non impostato: APK firmato con una chiave temporanea"
+            echo "::warning::DEBUG_KEYSTORE_BASE64 is not set: the APK is signed with a temporary key"
           fi
 
       - run: flutter pub get
@@ -42,7 +42,7 @@ jobs:
 
       - run: flutter build apk --release
 
-      - name: Pubblica la release
+      - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -51,5 +51,5 @@ jobs:
           cp build/app/outputs/flutter-apk/app-release.apk "$APK"
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
             gh release create "$GITHUB_REF_NAME" --verify-tag --title "$VERSION" \
-              --notes "APK per Android 7.0 o successivo. Scarica $APK e aprilo sul telefono per installarlo."
+              --notes "APK for Android 7.0 or later, in English and Italian. Download $APK and open it on the phone to install it."
           gh release upload "$GITHUB_REF_NAME" "$APK" --clobber

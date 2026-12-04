@@ -1,6 +1,7 @@
 import 'format.dart';
+import 'legacy.dart';
 
-/// Una categoria di spesa. [colorSlot] indicizza la palette in theme.dart.
+/// An expense category. [colorSlot] indexes the palette in theme.dart.
 class Category {
   const Category({
     required this.id,
@@ -12,13 +13,22 @@ class Category {
   });
 
   final String id;
+
+  /// Empty for a built-in category that was never renamed: its name then
+  /// follows the app language (see [defaultCategoryNames]).
   final String name;
   final String icon;
   final int colorSlot;
 
-  /// Budget mensile facoltativo.
+  /// Optional monthly budget.
   final int? budgetCents;
   final int position;
+
+  /// Every name this category answers to, in lower case, for matching
+  /// imported data.
+  Iterable<String> get aliases => name.isNotEmpty
+      ? [name.toLowerCase()]
+      : [for (final n in defaultCategoryNames[id] ?? const <String>[]) n.toLowerCase()];
 
   Map<String, Object?> toMap() => {
         'id': id,
@@ -46,7 +56,7 @@ class Expense {
     required this.categoryId,
     required this.date,
     this.description = '',
-    this.method = PaymentMethod.carta,
+    this.method = PaymentMethod.card,
     this.recurringId,
   });
 
@@ -54,7 +64,7 @@ class Expense {
   final int amountCents;
   final String categoryId;
 
-  /// Solo giorno, senza orario.
+  /// Day only, no time of day.
   final DateTime date;
   final String description;
   final PaymentMethod method;
@@ -92,34 +102,40 @@ class Expense {
 }
 
 enum PaymentMethod {
-  carta('Carta'),
-  contanti('Contanti'),
-  bonifico('Bonifico'),
-  app('App / online');
+  card('Card', 'Carta'),
+  cash('Cash', 'Contanti'),
+  transfer('Bank transfer', 'Bonifico'),
+  online('App / online', 'App / online');
 
-  const PaymentMethod(this.label);
-  final String label;
+  const PaymentMethod(this.en, this.it);
+  final String en;
+  final String it;
 
+  /// Accepts the stored name, the 1.0 name and the label in either language.
   static PaymentMethod parse(String? s) {
     final v = (s ?? '').trim().toLowerCase();
+    final name = legacyMethods[v] ?? v;
     return values.firstWhere(
-      (m) => m.name == v || m.label.toLowerCase() == v,
-      orElse: () => carta,
+      (m) => m.name == name || m.en.toLowerCase() == v || m.it.toLowerCase() == v,
+      orElse: () => card,
     );
   }
 }
 
 enum Frequency {
-  settimanale('Ogni settimana'),
-  mensile('Ogni mese'),
-  annuale('Ogni anno');
+  weekly('Every week', 'Ogni settimana'),
+  monthly('Every month', 'Ogni mese'),
+  yearly('Every year', 'Ogni anno');
 
-  const Frequency(this.label);
-  final String label;
+  const Frequency(this.en, this.it);
+  final String en;
+  final String it;
+
+  static Frequency parse(String s) => values.byName(legacyFrequencies[s] ?? s);
 }
 
-/// Spesa ricorrente. L'occorrenza n-esima è calcolata sempre da [start],
-/// così un affitto del 31 torna al 31 dopo febbraio.
+/// A recurring expense. The n-th occurrence is always computed from [start],
+/// so a rent due on the 31st goes back to the 31st after February.
 class Recurring {
   const Recurring({
     required this.id,
@@ -141,20 +157,19 @@ class Recurring {
   final Frequency frequency;
   final DateTime start;
 
-  /// Quante occorrenze sono già state registrate (o saltate).
+  /// How many occurrences have already been recorded (or skipped).
   final int generated;
   final bool active;
 
   DateTime occurrence(int n) => switch (frequency) {
-        Frequency.settimanale =>
-          DateTime(start.year, start.month, start.day + 7 * n),
-        Frequency.mensile => addMonths(start, n),
-        Frequency.annuale => addMonths(start, 12 * n),
+        Frequency.weekly => DateTime(start.year, start.month, start.day + 7 * n),
+        Frequency.monthly => addMonths(start, n),
+        Frequency.yearly => addMonths(start, 12 * n),
       };
 
   DateTime get next => occurrence(generated);
 
-  /// Salta le occorrenze prima di [day] (escluso) senza registrarle.
+  /// Skips the occurrences before [day] without recording them.
   Recurring skipBefore(DateTime day) {
     var n = generated;
     while (occurrence(n).isBefore(day)) {
@@ -194,25 +209,39 @@ class Recurring {
         amountCents: m['amountCents'] as int,
         categoryId: m['categoryId'] as String,
         method: PaymentMethod.parse(m['method'] as String?),
-        frequency: Frequency.values.byName(m['frequency'] as String),
+        frequency: Frequency.parse(m['frequency'] as String),
         start: parseIsoDay(m['start'] as String),
         generated: m['generated'] as int? ?? 0,
         active: (m['active'] as int? ?? 1) == 1,
       );
 }
 
-/// Categoria di ripiego: non eliminabile.
-const otherCategoryId = 'altro';
+/// Fallback category: it cannot be deleted.
+const otherCategoryId = 'other';
+
+/// Names of the built-in categories: English, then Italian.
+const defaultCategoryNames = {
+  'groceries': ['Groceries', 'Alimentari'],
+  'home': ['Home and bills', 'Casa e bollette'],
+  'dining': ['Bars and restaurants', 'Bar e ristoranti'],
+  'transport': ['Transport', 'Trasporti'],
+  'health': ['Health', 'Salute'],
+  'leisure': ['Leisure', 'Svago'],
+  'shopping': ['Shopping', 'Shopping'],
+  'travel': ['Travel', 'Viaggi'],
+  'subscriptions': ['Subscriptions', 'Abbonamenti'],
+  otherCategoryId: ['Other', 'Altro'],
+};
 
 const defaultCategories = [
-  Category(id: 'alimentari', name: 'Alimentari', icon: 'cart', colorSlot: 5, position: 0),
-  Category(id: 'casa', name: 'Casa e bollette', icon: 'home', colorSlot: 0, position: 1),
-  Category(id: 'ristoranti', name: 'Bar e ristoranti', icon: 'food', colorSlot: 1, position: 2),
-  Category(id: 'trasporti', name: 'Trasporti', icon: 'car', colorSlot: 2, position: 3),
-  Category(id: 'salute', name: 'Salute', icon: 'health', colorSlot: 7, position: 4),
-  Category(id: 'svago', name: 'Svago', icon: 'movie', colorSlot: 6, position: 5),
-  Category(id: 'shopping', name: 'Shopping', icon: 'bag', colorSlot: 4, position: 6),
-  Category(id: 'viaggi', name: 'Viaggi', icon: 'flight', colorSlot: 3, position: 7),
-  Category(id: 'abbonamenti', name: 'Abbonamenti', icon: 'subs', colorSlot: 6, position: 8),
-  Category(id: otherCategoryId, name: 'Altro', icon: 'other', colorSlot: 0, position: 9),
+  Category(id: 'groceries', name: '', icon: 'cart', colorSlot: 5, position: 0),
+  Category(id: 'home', name: '', icon: 'home', colorSlot: 0, position: 1),
+  Category(id: 'dining', name: '', icon: 'food', colorSlot: 1, position: 2),
+  Category(id: 'transport', name: '', icon: 'car', colorSlot: 2, position: 3),
+  Category(id: 'health', name: '', icon: 'health', colorSlot: 7, position: 4),
+  Category(id: 'leisure', name: '', icon: 'movie', colorSlot: 6, position: 5),
+  Category(id: 'shopping', name: '', icon: 'bag', colorSlot: 4, position: 6),
+  Category(id: 'travel', name: '', icon: 'flight', colorSlot: 3, position: 7),
+  Category(id: 'subscriptions', name: '', icon: 'subs', colorSlot: 6, position: 8),
+  Category(id: otherCategoryId, name: '', icon: 'other', colorSlot: 0, position: 9),
 ];

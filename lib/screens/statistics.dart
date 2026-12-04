@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 
 import '../format.dart';
+import '../l10n.dart';
 import '../stats.dart';
 import '../store.dart';
 import '../theme.dart';
@@ -21,6 +22,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = S.of(context);
     final store = StoreScope.of(context);
     final today = store.today;
     final year = _selected ?? today.year;
@@ -30,7 +32,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     final months = monthlyTotals(store.expenses, year);
     final avg = monthlyAverage(months, year, today);
     final lastYear = inYear(store.expenses, year - 1);
-    // Nell'anno in corso si confronta fino a oggi.
+    // In the current year, compare up to today.
     final cut = DateTime(year - 1, today.month, today.day);
     final before =
         total(isCurrent ? lastYear.where((e) => !e.date.isAfter(cut)) : lastYear);
@@ -40,14 +42,13 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     final t = Theme.of(context).textTheme;
     final v = Viz.of(context);
     final top = [...es]..sort((a, b) => b.amountCents.compareTo(a.amountCents));
-    const weekdays = ['Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato', 'Domenica'];
 
     return SafeArea(
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
         children: [
           PeriodSwitcher(
-            label: 'Anno $year',
+            label: s.year(year),
             onShift: (d) => setState(() => _selected = year + d),
             onTap: () => setState(() => _selected = null),
           ),
@@ -56,7 +57,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('Speso nel $year', style: t.bodyMedium?.copyWith(color: v.ink2)),
+                Text(s.spentInYear(year), style: t.bodyMedium?.copyWith(color: v.ink2)),
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
@@ -67,27 +68,25 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                 DeltaText(
                   now: now,
                   before: before,
-                  versus: isCurrent ? 'allo stesso periodo del ${year - 1}' : 'al ${year - 1}',
+                  versus: isCurrent ? s.vsSamePeriod(year - 1) : s.vsYear(year - 1),
                 ),
               ],
             ),
           ),
           if (es.isEmpty)
-            const EmptyState(
-                icon: Icons.insights_outlined,
-                text: 'I grafici compariranno qui appena ci sono spese in questo anno.')
+            EmptyState(icon: Icons.insights_outlined, text: s.statsEmpty)
           else ...[
             TileRow([
-              StatTile(label: 'Media al mese', value: euro(avg)),
+              StatTile(label: s.monthlyAverage, value: euro(avg)),
               StatTile(
-                label: 'Mese più caro',
+                label: s.priciestMonth,
                 value: euro(peak),
                 note: monthName(months.indexOf(peak) + 1),
               ),
             ]),
             Section(
-              title: 'Spesa mese per mese',
-              subtitle: 'La linea indica la media. Tocca una colonna per il dettaglio.',
+              title: s.monthByMonth,
+              subtitle: s.monthByMonthHint,
               child: Columns(
                 values: months,
                 average: avg,
@@ -97,8 +96,8 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
               ),
             ),
             Section(
-              title: 'Confronto con il ${year - 1}',
-              subtitle: 'Totale progressivo',
+              title: s.compareWith(year - 1),
+              subtitle: s.runningTotal,
               child: CompareLines(
                 current: cumulativeYear(store.expenses, year, isCurrent ? today.month : 12),
                 previous: cumulativeYear(store.expenses, year - 1, 12),
@@ -110,12 +109,12 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
               ),
             ),
             Section(
-              title: 'Per categoria',
-              subtitle: "Tocca per vedere l'andamento",
+              title: s.byCategory,
+              subtitle: s.tapForTrend,
               child: RankedBars([
                 for (final x in totalsBy(es, (e) => store.category(e.categoryId).id))
                   BarItem(
-                    store.category(x.key).name,
+                    s.categoryName(store.category(x.key)),
                     x.value,
                     leading: CategoryAvatar(store.category(x.key), size: 36),
                     onTap: () => openCategoryDetail(context, x.key, year),
@@ -123,28 +122,28 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
               ]),
             ),
             Section(
-              title: 'Giorni della settimana',
-              subtitle: 'Totale speso in ciascun giorno',
+              title: s.weekdays,
+              subtitle: s.weekdaysHint,
               child: Columns(
                 values: days,
-                label: (i) => weekdays[i].substring(0, 3),
-                tooltip: (i) => '${weekdays[i]}\n${euro(days[i])}',
+                label: (i) => weekdayShort(i + 1),
+                tooltip: (i) => '${weekdayName(i + 1)}\n${euro(days[i])}',
               ),
             ),
             Section(
-              title: 'Metodo di pagamento',
+              title: s.paymentMethod,
               child: RankedBars([
-                for (final x in totalsBy(es, (e) => e.method)) BarItem(x.key.label, x.value),
+                for (final x in totalsBy(es, (e) => e.method)) BarItem(s.method(x.key), x.value),
               ]),
             ),
             Section(
-              title: 'Spese più alte',
+              title: s.topExpenses,
               child: Column(children: [
                 for (final e in top.take(5)) ExpenseTile(e, showDate: true, padding: 0),
               ]),
             ),
             Section(
-              title: 'Tabella mensile',
+              title: s.monthlyTable,
               child: Column(children: [
                 for (var m = 0; m < 12; m++)
                   if (months[m] > 0)
